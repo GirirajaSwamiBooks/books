@@ -1,0 +1,48 @@
+# Book Sales: how to change or expand it
+
+The app is three small parts. Each is one file you can read top to bottom.
+
+| Part | File | What it does |
+|---|---|---|
+| Web page | `public/index.html` | Every screen, button and pop-up. Plain HTML, CSS and JavaScript; no build step. |
+| Rules + records | `server/app.js` | Every action the app can do (`ACTIONS`), checks, and the records (`TABS`). |
+| Cloudflare glue | `server/worker.js`, `server/store.js`, `wrangler.toml` | Serves the page, sends `/api` requests to the database. Rarely needs changing. |
+| Google copy | `google/Code.gs` + `sheetTables_()` in `server/app.js` | The spreadsheet tabs. |
+
+## Adding a feature (the usual pattern)
+
+1. **A new kind of record?** Add it to `TABS` in `server/app.js`, for example
+   `'Pre-orders': [['id','Pre-order ID'],['book','Book ID'], ...]`. No database change is needed:
+   records are stored as JSON rows, so new tabs and new fields just work, and old records simply
+   have the new field empty.
+2. **A new action?** Add a function to `ACTIONS` (copy a similar one, such as `saveExpense`).
+   Read records with `rows_('Tab')` / `find_('Tab', id)`, write with `add_` / `put_`, and call
+   `logIt_(r.me.name, '...')` so it appears in the Activity Log. Throw an `Error('plain words')`
+   to refuse; nothing is saved when an action throws.
+3. **Send it to the page?** If the page needs the new records, add them in `state_()`.
+4. **A button?** In `public/index.html` add the button with `data-act="yourAction"`, handle it in the
+   one click listener (`switch (a)`), usually opening a `modal(...)` whose `onOk` does
+   `await call('yourAction', {...})`. The page redraws itself with the new state.
+5. **In the spreadsheet too?** Add a table to `sheetTables_()` in `server/app.js`.
+   `google/Code.gs` draws whatever it is given, so it never needs to change.
+6. **Test**: add a few lines to `test/server.js` (and `test/browser.js` for screens). Run `npm test`.
+7. **Commit to main**: GitHub Actions runs the tests and puts it live on Cloudflare.
+
+## Running it on your own computer
+
+```
+npm install
+npx wrangler dev          # the real app at http://127.0.0.1:8787, with its own empty database
+npm test                  # rules, spreadsheet copy, and every screen on phone and computer sizes
+```
+
+`test/browser.js` needs Playwright (`npm i -D playwright && npx playwright install chromium`).
+`REAL=http://127.0.0.1:8787 node test/browser.js` runs the screen tests against `wrangler dev`.
+
+## Notes
+
+- Money is rupees only; amounts are numbers rounded to paise.
+- Logins: name + password (scrambled with a salt, never stored as typed); sign-ins last 60 days.
+  Everyone with a login can do everything. If roles are ever needed, `handle_()` in `server/app.js`
+  is the one place every request passes through.
+- All requests go through one Durable Object, so saves never clash; each action is all-or-nothing.

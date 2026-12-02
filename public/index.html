@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Book Sales</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#d9802f">
+<script src="config.js"></script>
+<style>
+:root{
+  --bg:#eef4ef; --panel:#fffdf7; --panel2:#fbf4e6; --line:#ead9b8; --line2:#f1e6cf;
+  --ink:#2d2a26; --muted:#867b6b; --o1:#eb9a45; --o2:#c86a20; --gold:#b8892e; --gold2:#a07421;
+  --green:#2f7d4f; --blue:#3d6fa8; --net:#2a78d6; --red:#c0392b; --plum:#3b2a45; --pend:#8a5cb8;
+  --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 var(--sans);-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+a{color:var(--green)}
+
+/* ---------- side menu ---------- */
+#nav{position:fixed;inset:0 auto 0 0;width:210px;background:#fbf6ec;border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:30;padding:10px 8px;overflow-y:auto}
+#nav .brand{font:600 17px var(--serif);padding:8px 10px 14px;color:var(--o2);overflow-wrap:anywhere}
+#nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:500}
+#nav a:hover{background:#f3e8d3}
+#nav a.on{background:#f0dfbf;color:#6b4513}
+#nav a .ic{width:22px;text-align:center}
+#nav .grow{flex:1}
+#nav .me{font-size:13px;color:var(--muted);padding:8px 10px 4px;overflow-wrap:anywhere}
+#wrap{margin-left:210px;min-height:100vh}
+#navShade{display:none}
+#menuBtn{display:none}
+
+/* ---------- header ---------- */
+#hdr{background:linear-gradient(180deg,var(--o1),var(--o2));color:#fff;padding:12px 18px 10px;display:grid;grid-template-columns:76px 1fr 76px;align-items:center;gap:12px;box-shadow:0 2px 0 #b35d17}
+#hdr .pic{width:68px;height:80px;border-radius:12px;object-fit:cover;border:2px solid rgba(255,255,255,.85);background:#f6d3ad;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+#hdr .pic.r{justify-self:end}
+#hdr .mid{text-align:center;min-width:0}
+#hdr .where{font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.9;font-weight:600}
+#hdr h1{margin:2px 0 0;font:400 30px/1.15 var(--serif);overflow-wrap:anywhere}
+#hdr .sub{font:italic 14px var(--serif);opacity:.92;margin-top:2px;overflow-wrap:anywhere}
+#hdr .bar{display:flex;justify-content:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;background:rgba(80,30,0,.28);border-radius:999px;padding:3px 11px;font-size:12.5px}
+.pill .dot{width:9px;height:9px;border-radius:50%;background:#8fe39a}
+.pill.busy .dot{background:#ffd36b}
+.pill.bad .dot{background:#ff8c7a}
+
+main{padding:16px 18px 60px;max-width:1500px}
+
+/* ---------- path + search ---------- */
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.kind{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--green);border:1px solid #b8d6c2;background:#e3f1e8;border-radius:999px;padding:3px 9px}
+.crumbs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:600}
+.crumbs a{color:#25603b}
+.crumbs .sep{color:var(--muted)}
+.tag{display:inline-block;font-size:11px;font-weight:600;border-radius:999px;padding:1px 8px;background:#efe6d6;color:#6f6252}
+.tag.closed{background:#eee;color:#777}
+.tag.lang{background:#e4ecf5;color:#3d5f86}
+.tag.pend{background:#efe5f7;color:var(--pend)}
+
+/* ---------- totals ---------- */
+.totals{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.tcard{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:12px;padding:9px 14px;min-width:120px;flex:1 1 130px;max-width:260px}
+.tcard .k{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.tcard .v{font:400 26px/1.2 var(--serif);margin-top:2px;white-space:nowrap}
+.tcard .v small{font:600 12px var(--sans);color:var(--muted);letter-spacing:.06em;margin-left:4px}
+.tcard .x{font-size:12.5px;color:var(--muted);margin-top:2px}
+.tcard.c1{border-left-color:#c27a1b}.tcard.c1 .v{color:#b8741a}
+.tcard.c2{border-left-color:var(--blue)}.tcard.c2 .v{color:var(--blue)}
+.tcard.c3{border-left-color:#7a6a58}.tcard.c3 .v{color:#6a5a48}
+.tcard.money{border-left-color:var(--green)}.tcard.money .v{color:var(--green)}
+.tcard.exp{border-left-color:var(--red)}.tcard.exp .v{color:var(--red)}
+.tcard.net{border-left-color:var(--net)}.tcard.net .v{color:var(--net)}
+.tcard .x .pend{color:var(--pend);font-weight:600}
+
+/* ---------- panels ---------- */
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.grid > .full{grid-column:1 / -1}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 1px 2px rgba(120,90,40,.06);min-width:0}
+.panel > .ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 14px;border-bottom:1px solid var(--line2);background:var(--panel2);border-radius:var(--r) var(--r) 0 0}
+.panel > .ph h2{margin:0;font:400 20px var(--serif);flex:1 1 150px;min-width:0}
+.panel > .ph h2 .n{font:13px var(--sans);color:var(--muted);margin-left:4px}
+.panel > .pb{padding:12px 14px}
+.empty{color:var(--muted);font-style:italic;padding:6px 2px}
+.hint{background:#fff8e6;border:1px dashed var(--gold);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.hint ol{margin:6px 0 0;padding-left:20px}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #d9c49c;background:#fff;border-radius:10px;padding:7px 12px;font-weight:600;cursor:pointer;line-height:1.2;text-align:center}
+.btn:hover{background:#fbf3e3}
+.btn.gold{background:var(--gold);border-color:var(--gold2);color:#fff}
+.btn.gold:hover{background:var(--gold2)}
+.btn.blue{background:var(--blue);border-color:#33608f;color:#fff}
+.btn.blue:hover{background:#33608f}
+.btn.plum{background:var(--plum);border-color:#2a1d32;color:#f3d79a}
+.btn.red{background:#fff2f0;border-color:#efb7ae;color:var(--red)}
+.btn.sm{padding:4px 9px;font-size:13px;border-radius:8px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+
+/* ---------- book cards ---------- */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px}
+.card{background:#fffaf0;border:1px solid var(--line);border-left:4px solid #c27a1b;border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.card.c2{border-left-color:var(--blue)}
+.card.c3{border-left-color:#8c7b67}
+.card .t{display:flex;justify-content:space-between;gap:6px}
+.card .nm{font-weight:700;overflow-wrap:break-word;word-break:normal;hyphens:auto;min-width:0}
+.card .cnt{text-align:right;flex:none}
+.card .cnt b{display:block;font:400 24px/1 var(--serif);color:var(--green)}
+.card .cnt b.zero{color:#b9ad9b}
+.card .cnt span{font-size:9.5px;white-space:nowrap;font-weight:700;letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.card .meta{font-size:13px;color:var(--muted)}
+.card .grow{flex:1}
+.card.don{background:#f9e9f0;border-color:#ebc3d3;border-left-color:#b04a78;cursor:pointer}
+.card.don .nm{color:#9b3a66}
+.card.don .cnt b{color:#9b3a66}
+.card.out{opacity:.62}
+
+/* ---------- lists ---------- */
+.rows{display:flex;flex-direction:column;gap:7px}
+.row{border:1px solid var(--line2);background:#fffaf2;border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.row .main{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.row .amt{font-weight:700;white-space:nowrap}
+.row .sm:not(.btn){font-size:12.5px;color:var(--muted)}
+.row.pending{background:#f7f0fb;border-color:#e2d2ef}
+.row.link{cursor:pointer}
+.row.link:hover{background:#fbf1de}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.toolbar input,.toolbar select{min-width:0}
+.more{margin-top:8px}
+
+table.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.tbl td{padding:7px 8px;border-bottom:1px solid var(--line2)}
+.tbl td.r,.tbl th.r{text-align:right;white-space:nowrap}
+.tbl tr.sum td{font-weight:700;border-top:2px solid var(--line)}
+.tbl tr.exp td{color:var(--red)}
+.tbl tr.net td{color:var(--net);font-weight:700}
+.tbl tr.pend td{color:var(--pend)}
+.scrollx{overflow-x:auto}
+
+/* ---------- forms ---------- */
+label.f{display:block;margin-bottom:11px}
+label.f > span{display:block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+input.in,select.in,textarea.in{width:100%;border:1px solid #dcc9a6;background:#fff;border-radius:10px;padding:9px 11px;min-width:0}
+input.in:focus,select.in:focus,textarea.in:focus{outline:2px solid #f2c46d;border-color:#d6a640}
+textarea.in{min-height:90px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips label{cursor:pointer}
+.chips input{position:absolute;opacity:0;pointer-events:none}
+.chips span{display:inline-block;border:1px solid #d9c49c;background:#fff;border-radius:999px;padding:6px 12px;font-weight:600}
+.chips input:checked + span{background:var(--gold);border-color:var(--gold2);color:#fff}
+.chips input:focus-visible + span{outline:2px solid #f2c46d}
+.qtyrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.qtyrow .nm{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}
+.qtyrow .nm small{color:var(--muted)}
+.step{display:inline-flex;align-items:center;border:1px solid #dcc9a6;border-radius:10px;overflow:hidden;background:#fff;flex:none}
+.step button{border:0;background:#f7eedd;width:34px;height:34px;font-size:18px;cursor:pointer}
+.step input{width:52px;border:0;text-align:center;height:34px;-moz-appearance:textfield}
+.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.price{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:13px;color:var(--muted)}
+.price input{width:76px;border:1px solid #dcc9a6;border-radius:8px;padding:6px 7px;text-align:right}
+.bigtotal{font:400 24px var(--serif);color:var(--green);text-align:right;margin:8px 0 12px}
+.grp{font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--gold2);margin:12px 0 2px}
+
+/* ---------- modal ---------- */
+.ov{position:fixed;inset:0;background:rgba(40,25,10,.42);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:28px 12px;overflow-y:auto}
+.modal{background:var(--panel);border-radius:16px;width:100%;max-width:560px;box-shadow:0 12px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;min-width:0}
+.modal.wide{max-width:760px}
+.modal .mh{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line2);background:var(--panel2);border-radius:16px 16px 0 0}
+.modal .mh h3{margin:0;font:400 21px var(--serif);flex:1;min-width:0;overflow-wrap:anywhere}
+.modal .x{border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--muted);width:36px;height:36px;border-radius:50%}
+.modal .x:hover{background:#f1e4cb}
+.modal .mb{padding:14px 16px;min-width:0;overflow-wrap:anywhere}
+.modal .mf{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line2);flex-wrap:wrap}
+.modal .err{color:var(--red);font-weight:600;margin:0 0 10px}
+
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#2d2a26;color:#fff;border-radius:10px;padding:10px 16px;z-index:80;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+#toast.bad{background:var(--red)}
+
+/* ---------- sign in ---------- */
+#signin{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px 16px;background:linear-gradient(180deg,#f6c58f 0,#eef4ef 320px)}
+#signin .box{background:var(--panel);border:1px solid var(--line);border-radius:18px;width:100%;max-width:400px;padding:22px 20px;box-shadow:0 10px 30px rgba(120,70,20,.18)}
+#signin .pics{display:flex;justify-content:center;gap:14px;margin-bottom:10px}
+#signin .pics img{width:62px;height:72px;border-radius:12px;object-fit:cover;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.15);background:#f6d3ad}
+#signin h1{text-align:center;font:400 28px var(--serif);margin:4px 0 4px;color:var(--o2);overflow-wrap:anywhere}
+#signin p.lead{text-align:center;color:var(--muted);margin:0 0 16px}
+#signin .btn{width:100%;padding:11px}
+
+/* ---------- phone ---------- */
+@media (max-width:1000px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:820px){
+  #nav{transform:translateX(-105%);transition:transform .2s;box-shadow:4px 0 20px rgba(0,0,0,.2)}
+  body.nav-open #nav{transform:none}
+  body.nav-open #navShade{display:block;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:29}
+  #wrap{margin-left:0}
+  #menuBtn{display:inline-flex;position:absolute;left:10px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:var(--ink);font-size:22px;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
+  #hdr{position:relative;grid-template-columns:52px 1fr 52px;padding:10px 10px 10px;gap:8px}
+  #hdr .pic{width:50px;height:58px;border-radius:10px}
+  #hdr .pic.l{visibility:hidden}
+  #hdr h1{font-size:22px}
+  #hdr .where{font-size:11px}
+  main{padding:12px 12px 60px}
+  .tcard{max-width:none;flex:1 1 40%;min-width:0;padding:8px 11px}
+  .tcard .v{font-size:22px}
+  .cards{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .two{grid-template-columns:1fr}
+  .ov{padding:10px 8px}
+}
+@media (max-width:480px){ .card .cnt b{font-size:21px} .card .t{gap:4px} }
+@media (max-width:380px){ .cards{grid-template-columns:1fr 1fr} .card{padding:9px} }
+</style>
+</head>
+<body>
+
+<!-- sign in -->
+<div id="signin" hidden>
+  <div class="box">
+    <div class="pics"><img class="picL" alt=""><img class="picR" alt=""></div>
+    <h1 class="appName">Book Sales</h1>
+    <p class="lead" id="siLead">Please sign in.</p>
+    <div id="siBody"></div>
+  </div>
+</div>
+
+<!-- the app -->
+<div id="app" hidden>
+  <nav id="nav">
+    <div class="brand appName">Book Sales</div>
+    <a href="#/" data-nav="home"><span class="ic">🏠</span>Home</a>
+    <a href="#/books" data-nav="books"><span class="ic">📚</span>Books</a>
+    <a href="#/expenses" data-nav="expenses"><span class="ic">🧾</span>Expenses</a>
+    <a href="#/people" data-nav="people"><span class="ic">👥</span>People</a>
+    <a href="#/log" data-nav="log"><span class="ic">🗒️</span>Activity Log</a>
+    <a href="#/settings" data-nav="settings"><span class="ic">⚙️</span>Settings</a>
+    <a href="#" id="sheetLink" target="_blank" rel="noopener" hidden><span class="ic">📊</span>Spreadsheet</a>
+    <div class="grow"></div>
+    <div class="me" id="meName"></div>
+    <a href="#" id="signOut"><span class="ic">🚪</span>Sign out</a>
+  </nav>
+  <div id="navShade"></div>
+  <div id="wrap">
+    <header id="hdr">
+      <button id="menuBtn" aria-label="Menu">☰</button>
+      <img class="pic l picL" alt="">
+      <div class="mid">
+        <div class="where" id="hWhere"></div>
+        <h1 id="hTitle" class="appName">Book Sales</h1>
+        <div class="sub" id="hSub"></div>
+        <div class="bar"><span class="pill" id="status"><span class="dot"></span><span class="txt">Up to date</span></span></div>
+      </div>
+      <img class="pic r picR" alt="">
+    </header>
+    <main id="main"></main>
+  </div>
+</div>
+
+<div id="modals"></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* =========================================================
+   Book Sales — the web page. Talks to the Google Apps Script
+   Cloudflare server (/api). Everything is in rupees (₹).
+   ========================================================= */
+const CFG = window.APP_CONFIG || {};
+const API = String(CFG.SERVER_URL || '/api');
+const $ = (s, el) => (el || document).querySelector(s);
+const $$ = (s, el) => [...(el || document).querySelectorAll(s)];
+const store = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+let TOKEN = store.get('bs_token');
+let S = null;          // everything from the server
+let D = {};            // worked out from S
+let LOG = null;
+let SHEET = null;      // the Google spreadsheet link (Settings)
+
+/* ---------- small helpers ---------- */
+const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rs = n => '₹' + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const rsSigned = n => (n < 0 ? '−' : '') + rs(Math.abs(n));
+const lines = s => String(s || '').split(/\n|,/).map(x => x.trim()).filter(Boolean);
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fmtWhen(w){ const m = /^(\d{4})-(\d\d)-(\d\d)(?: (\d\d:\d\d))?/.exec(w || ''); if (!m) return esc(w); const y = new Date().getFullYear() == m[1] ? '' : ' ' + m[1]; return (+m[3]) + ' ' + MONTHS[m[2]-1] + y + (m[4] ? ', ' + m[4] : ''); }
+function fmtDate(d){ const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? (+m[3]) + ' ' + MONTHS[m[2]-1] + ' ' + m[1] : esc(d); }
+function today(){ const d = new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 6e4); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function toast(msg, bad){ const t = $('#toast'); t.textContent = msg; t.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => t.className = '', bad ? 5000 : 2600); }
+function setStatus(kind, txt){ const p = $('#status'); p.className = 'pill' + (kind ? ' ' + kind : ''); $('.txt', p).textContent = txt; }
+function nowHM(){ const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
+function csv(name, head, rows){
+  const q = v => { v = String(v === undefined || v === null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; };
+  const text = '\ufeff' + [head].concat(rows).map(r => r.map(q).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  a.download = name.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------- talking to the server ---------- */
+let busy = 0;
+async function call(action, data, quiet){
+  if (!quiet) { busy++; setStatus('busy', 'Saving…'); }
+  try {
+    const res = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ action, token: TOKEN }, data || {})) });
+    const j = await res.json();
+    if (j.signedOut) { signedOut(); throw new Error(j.error || 'Please sign in again.'); }
+    if (!j.ok) throw new Error(j.error || 'Something went wrong.');
+    if (j.state) take(j.state);
+    return j;
+  } catch (e) {
+    if (e instanceof TypeError) e = new Error('Could not reach the server. Check the internet connection and try again.');
+    throw e;
+  } finally {
+    if (!quiet) { busy--; if (!busy) setStatus('', 'Up to date · ' + nowHM()); }
+  }
+}
+function take(st){ S = st; derive(); render(); }
+
+/* ---------- working things out ---------- */
+function derive(){
+  D = { books: {}, places: {}, stock: {}, sales: [], saleById: {}, cats: lines(S.settings.bookCats), pays: lines(S.settings.payTypes), xcats: lines(S.settings.expenseCats) };
+  if (!D.cats.length) D.cats = ['Books'];
+  if (!D.pays.length) D.pays = ['Cash'];
+  S.books.forEach(b => { b.price = Number(b.price) || 0; D.books[b.id] = b; if (b.cat && !D.cats.includes(b.cat)) D.cats.push(b.cat); });
+  S.regions.forEach(r => D.places[r.id] = { id: r.id, name: r.name, type: 'region', closed: r.closed === 'yes', region: r.id });
+  S.events.forEach(e => D.places[e.id] = { id: e.id, name: e.name, type: 'event', closed: e.closed === 'yes', region: e.region, start: e.start, end: e.end });
+  const st = D.stock, add = (p, b, n) => { (st[p] = st[p] || {})[b] = ((st[p] || {})[b] || 0) + n; };
+  S.moves.forEach(m => { const q = Number(m.qty) || 0; if (m.to) add(m.to, m.book, q); if (m.from) add(m.from, m.book, -q); });
+  S.sales.forEach(s => {
+    s.qty = Number(s.qty) || 0; s.amount = Number(s.amount) || 0; s.price = Number(s.price) || 0;
+    if (s.book !== 'DONATION') add(s.place, s.book, -s.qty);
+    let g = D.saleById[s.id];
+    if (!g) { g = D.saleById[s.id] = { id: s.id, when: s.when, place: s.place, pay: s.pay, status: s.status, buyer: s.buyer, note: s.note, by: s.by, paidOn: s.paidOn, lines: [], total: 0 }; D.sales.push(g); }
+    g.lines.push(s); g.total += s.amount;
+  });
+  D.sales.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : (b.id.slice(1) - a.id.slice(1)));
+  S.expenses.forEach(x => x.amount = Number(x.amount) || 0);
+  ['appName'].forEach(() => $$('.appName').forEach(e => e.textContent = S.settings.appName || 'Book Sales'));
+  document.title = S.settings.appName || 'Book Sales';
+}
+const catNo = b => { const i = D.cats.indexOf((b && b.cat) || ''); return i < 0 ? 3 : Math.min(i + 1, 3); };
+const bookName = id => id === 'DONATION' ? 'Donation' : (D.books[id] ? D.books[id].title : 'A removed book');
+const bookFull = b => esc(b.title) + (b.lang ? ' <span class="tag lang">' + esc(b.lang) + '</span>' : '');
+const placeName = id => id ? (D.places[id] ? D.places[id].name : 'A removed place') : 'General';
+const eventsOf = rid => S.events.filter(e => e.region === rid).map(e => D.places[e.id]).sort((a, b) => (a.closed - b.closed) || String(b.start || '').localeCompare(String(a.start || '')) || a.name.localeCompare(b.name));
+const regionsSorted = () => S.regions.map(r => D.places[r.id]).sort((a, b) => (a.closed - b.closed) || a.name.localeCompare(b.name));
+function scopeIds(place){ if (!place) return null; return place.type === 'region' ? [place.id].concat(eventsOf(place.id).map(e => e.id)) : [place.id]; }
+const inScope = (ids, p) => !ids || ids.includes(p);
+const booksSorted = list => list.slice().sort((a, b) => catNo(a) - catNo(b) || D.cats.indexOf(a.cat) - D.cats.indexOf(b.cat) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) || String(a.lang).localeCompare(String(b.lang)));
+function totals(ids){
+  const t = { sold: {}, books: 0, collected: 0, pending: 0, byPay: {}, pendByPay: {}, donations: 0, expenses: 0, byCat: {} };
+  S.sales.forEach(s => {
+    if (!inScope(ids, s.place)) return;
+    if (s.book !== 'DONATION') { const c = (D.books[s.book] || {}).cat || 'Other'; t.sold[c] = (t.sold[c] || 0) + s.qty; t.books += s.qty; }
+    else t.donations += s.amount;
+    if (s.status === 'pending') { t.pending += s.amount; t.pendByPay[s.pay] = (t.pendByPay[s.pay] || 0) + s.amount; }
+    else { t.collected += s.amount; t.byPay[s.pay] = (t.byPay[s.pay] || 0) + s.amount; }
+  });
+  S.expenses.forEach(x => { if (ids ? ids.includes(x.place) : true) { t.expenses += x.amount; t.byCat[x.cat] = (t.byCat[x.cat] || 0) + x.amount; } });
+  t.net = t.collected - t.expenses;
+  return t;
+}
+function soldAt(ids){ const m = {}; S.sales.forEach(s => { if (s.book !== 'DONATION' && inScope(ids, s.place)) m[s.book] = (m[s.book] || 0) + s.qty; }); return m; }
+/* Places you can send books to, as <option>s grouped by region. */
+function placeOptions(sel, opts){
+  opts = opts || {};
+  let h = opts.general ? '<option value=""' + (!sel ? ' selected' : '') + '>General (not one place)</option>' : '';
+  regionsSorted().forEach(r => {
+    if (opts.openOnly && r.closed && r.id !== sel && !eventsOf(r.id).some(e => !e.closed)) return;
+    h += '<optgroup label="' + esc(r.name) + '">';
+    if (!(opts.openOnly && r.closed && r.id !== sel) && r.id !== opts.skip) h += '<option value="' + r.id + '"' + (r.id === sel ? ' selected' : '') + '>' + esc(r.name) + ' (region stock)' + (r.closed ? ' · closed' : '') + '</option>';
+    eventsOf(r.id).forEach(e => { if (e.id === opts.skip || (opts.openOnly && e.closed && e.id !== sel)) return; h += '<option value="' + e.id + '"' + (e.id === sel ? ' selected' : '') + '>' + esc(e.name) + (e.closed ? ' · closed' : '') + '</option>'; });
+    h += '</optgroup>';
+  });
+  return h;
+}
+
+/* ---------- routing ---------- */
+function route(){ const p = (location.hash || '#/').slice(2).split('/'); return { page: p[0] || 'home', id: p[1] || '' }; }
+window.addEventListener('hashchange', () => { document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
+
+function render(){
+  if (!S) return;
+  const r = route();
+  $$('#nav a[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (r.page === 'region' || r.page === 'event' ? 'home' : r.page)));
+  $('#meName').textContent = 'Signed in as ' + S.me.name;
+  const sl = $('#sheetLink'); sl.hidden = !S.sheetUrl; if (S.sheetUrl) sl.href = S.sheetUrl;
+  $('#hSub').textContent = S.settings.subtitle || '';
+  const place = (r.page === 'region' || r.page === 'event') ? D.places[r.id] : null;
+  if ((r.page === 'region' || r.page === 'event') && !place) { location.hash = '#/'; return; }
+  $('#hWhere').textContent = place ? (place.type === 'event' ? placeName(place.region) : 'Region') : '';
+  $('#hTitle').textContent = (S.settings.appName || 'Book Sales') + (place ? ': ' + (place.type === 'event' ? placeName(place.region) + ' — ' + place.name : place.name) : '');
+  const m = $('#main');
+  const keep = window.scrollY;
+  const pages = { home: pgHome, region: pgPlace, event: pgPlace, books: pgBooks, expenses: pgExpenses, people: pgPeople, log: pgLog, settings: pgSettings };
+  m.innerHTML = (pages[r.page] || pgHome)(place);
+  window.scrollTo(0, keep);
+  if (r.page === 'log' && !LOG) loadLog();
+  if (r.page === "settings" && !SHEET) loadSheet();
+}
+
+/* ---------- shared pieces ---------- */
+function crumbs(place){
+  let h = '<div class="top">';
+  if (place) h += '<span class="kind">' + (place.type === 'event' ? 'EVENT' : 'REGION') + '</span>';
+  h += '<div class="crumbs"><a href="#/">Home</a>';
+  if (place) {
+    if (place.type === 'event') h += '<span class="sep">›</span><a href="#/region/' + place.region + '">' + esc(placeName(place.region)) + '</a>';
+    h += '<span class="sep">›</span><span>' + esc(place.name) + '</span>' + (place.closed ? ' <span class="tag closed">Closed</span>' : '');
+  }
+  return h + '</div></div>';
+}
+function totalsBar(t){
+  let h = '<div class="totals">';
+  const cats = D.cats.filter(c => t.sold[c]);
+  (cats.length ? cats : [D.cats[0]]).forEach(c => {
+    const n = D.cats.indexOf(c);
+    h += '<div class="tcard c' + Math.min(n + 1, 3) + '"><div class="k">' + esc(c) + '</div><div class="v">' + (t.sold[c] || 0) + '<small>SOLD</small></div></div>';
+  });
+  h += '<div class="tcard money"><div class="k">Collections</div><div class="v">' + rs(t.collected) + '</div>' +
+    (t.pending ? '<div class="x"><span class="pend">' + rs(t.pending) + ' still to come</span></div>' : t.donations ? '<div class="x">incl. ' + rs(t.donations) + ' donations</div>' : '') + '</div>';
+  h += '<div class="tcard exp"><div class="k">Expenses</div><div class="v">' + rs(t.expenses) + '</div></div>';
+  h += '<div class="tcard net"><div class="k">Net</div><div class="v">' + rsSigned(t.net) + '</div></div>';
+  return h + '</div>';
+}
+function panel(title, body, opts){
+  opts = opts || {};
+  return '<section class="panel' + (opts.full ? ' full' : '') + '"' + (opts.id ? ' id="' + opts.id + '"' : '') + '><div class="ph"><h2>' + title + (opts.n !== undefined ? '<span class="n">(' + opts.n + ')</span>' : '') + '</h2>' + (opts.tools || '') + '</div><div class="pb">' + body + '</div></section>';
+}
+
+/* ---------- Home ---------- */
+function pgHome(){
+  const t = totals(null);
+  let h = crumbs(null) + totalsBar(t);
+  const noBooks = !S.books.length, noRegions = !S.regions.length;
+  if (noBooks || noRegions) {
+    h += '<div class="hint"><b>Getting started</b><ol>' +
+      '<li>' + (noBooks ? '' : '✅ ') + 'Add your books: <a href="#/books">Books</a> › ＋ Add a Book.</li>' +
+      '<li>' + (noRegions ? '' : '✅ ') + 'Add a region below, then events inside it.</li>' +
+      '<li>Open the region and press <b>＋ Add Stock</b> for the books you have there.</li>' +
+      '<li>Move books to an event with <b>⇄ Transfer</b>, and press <b>Sell</b> on a book to record a sale.</li></ol></div>';
+  }
+  let rg = '';
+  const regs = regionsSorted();
+  if (!regs.length) rg = '<div class="empty">No regions yet.</div>';
+  else rg = '<div class="rows">' + regs.map(r => {
+    const ids = scopeIds(r), tt = totals(ids), ev = eventsOf(r.id);
+    return '<div class="row link" data-go="#/region/' + r.id + '"><div class="main"><b>' + esc(r.name) + '</b> ' + (r.closed ? '<span class="tag closed">Closed</span>' : '') +
+      '<div class="sm">' + ev.length + (ev.length === 1 ? ' event' : ' events') + ' · ' + tt.books + ' books sold' + (tt.pending ? ' · <span class="tag pend">' + rs(tt.pending) + ' to come</span>' : '') + '</div></div>' +
+      '<div class="amt">' + rs(tt.collected) + '</div><span class="sm">›</span></div>';
+  }).join('') + '</div>';
+  h += '<div class="grid">';
+  h += panel('Regions', rg, { n: regs.length, tools: '<button class="btn gold sm" data-act="addRegion">＋ Add Region</button>' });
+  h += panel('Totals by Payment Type', payTable(t), { tools: '<button class="btn sm" data-act="salesCsv" data-id="">⬇ Sales CSV</button>' });
+  h += panel('Recent Sales', salesList(null, 8), { full: true, n: D.sales.length });
+  return h + '</div>';
+}
+
+/* ---------- a Region or an Event ---------- */
+function pgPlace(place){
+  const ids = scopeIds(place), t = totals(ids), isEv = place.type === 'event';
+  let h = crumbs(place) + totalsBar(t) + '<div class="grid">';
+  // Inventory
+  const st = D.stock[place.id] || {}, sold = soldAt([place.id]);
+  const shown = booksSorted(S.books.filter(b => (st[b.id] || 0) > 0 || sold[b.id]));
+  let inv = '';
+  if (!shown.length) inv += '<div class="empty">No books here yet. ' + (isEv ? 'Use ⇄ Transfer to bring books from ' + esc(placeName(place.region)) + '.' : 'Press ＋ Add Stock to put books here.') + '</div>';
+  inv += '<div class="cards">' + shown.map(b => bookCard(b, st[b.id] || 0, sold[b.id] || 0, place)).join('') + (isEv ? donationCard(place) : '') + '</div>';
+  inv += '<div class="btns" style="margin-top:12px">' +
+    '<button class="btn plum" data-act="multiSale" data-id="' + place.id + '"' + (place.closed ? ' disabled' : '') + '>＋ Multiple Book Sale</button>' +
+    (isEv ? '' : '<button class="btn" data-act="donation" data-id="' + place.id + '"' + (place.closed ? ' disabled' : '') + '>♥ Donation</button>') + '</div>';
+  const invTools = (isEv ? '' : '<button class="btn gold sm" data-act="stock" data-kind="add" data-id="' + place.id + '"' + (place.closed ? ' disabled' : '') + '>＋ Add Stock</button>') +
+    '<button class="btn sm" data-act="stock" data-kind="transfer" data-id="' + place.id + '">⇄ Transfer</button>' +
+    '<button class="btn sm" data-act="stock" data-kind="remove" data-id="' + place.id + '">− Take Out</button>';
+  h += panel(isEv ? 'Event Inventory' : 'Region Stock', inv, { tools: invTools });
+  h += panel('Sales Log', salesList(ids, 12), { n: D.sales.filter(s => inScope(ids, s.place)).length, tools: '<button class="btn sm" data-act="salesCsv" data-id="' + place.id + '">⬇ CSV</button>' });
+  // Events (regions only)
+  if (!isEv) {
+    const ev = eventsOf(place.id);
+    let eh = ev.length ? '<div class="rows">' + ev.map(e => {
+      const tt = totals([e.id]);
+      return '<div class="row link" data-go="#/event/' + e.id + '"><div class="main"><b>' + esc(e.name) + '</b> ' + (e.closed ? '<span class="tag closed">Closed</span>' : '') +
+        '<div class="sm">' + (e.start ? fmtDate(e.start) + (e.end && e.end !== e.start ? ' – ' + fmtDate(e.end) : '') + ' · ' : '') + tt.books + ' books sold' + (tt.pending ? ' · <span class="tag pend">' + rs(tt.pending) + ' to come</span>' : '') + '</div></div><div class="amt">' + rs(tt.collected) + '</div><span class="sm">›</span></div>';
+    }).join('') + '</div>' : '<div class="empty">No events yet.</div>';
+    h += panel('Events', eh, { n: ev.length, tools: '<button class="btn gold sm" data-act="addEvent" data-id="' + place.id + '">＋ Add Event</button>' });
+  }
+  // Pending payments
+  const pend = D.sales.filter(s => s.status === 'pending' && inScope(ids, s.place));
+  if (pend.length) h += panel('Payments Still to Come', '<div class="rows">' + pend.map(s => saleRow(s, ids, true)).join('') + '</div>', { n: pend.length });
+  h += panel('Totals by Payment Type', payTable(t));
+  // Expenses
+  const xs = S.expenses.filter(x => ids.includes(x.place)).sort((a, b) => b.date.localeCompare(a.date) || b.when.localeCompare(a.when));
+  h += panel('Expenses', expenseRows(xs.slice(0, 10), !isEv) + (xs.length > 10 ? '<div class="more"><a href="#/expenses" data-act="expPlace" data-id="' + place.id + '">See all ' + xs.length + ' expenses ›</a></div>' : ''),
+    { n: xs.length, tools: '<button class="btn gold sm" data-act="addExpense" data-id="' + place.id + '">＋ Add Expense</button>' });
+  // Stock moves
+  h += panel('Stock Moves', movesList(place.id), { n: moveGroups(place.id).length });
+  // Place settings
+  h += panel(isEv ? 'This Event' : 'This Region', '<div class="btns">' +
+    '<button class="btn" data-act="' + (isEv ? 'editEvent' : 'editRegion') + '" data-id="' + place.id + '">✎ Edit</button>' +
+    '<button class="btn" data-act="closePlace" data-id="' + place.id + '">' + (place.closed ? '↺ Reopen' : '🔒 Close') + '</button>' +
+    '<button class="btn red" data-act="deletePlace" data-id="' + place.id + '">Delete</button></div>' +
+    '<div class="sm" style="margin-top:8px;color:var(--muted);font-size:13px">Closing keeps every record but stops new sales and stock arriving. Delete only works while nothing has been recorded here.</div>');
+  return h + '</div>';
+}
+function bookCard(b, have, sold, place){
+  const c = catNo(b);
+  return '<div class="card c' + c + (have <= 0 ? ' out' : '') + '"><div class="t"><div class="nm">' + esc(b.title) + '</div><div class="cnt"><b' + (have <= 0 ? ' class="zero"' : '') + '>' + have + '</b><span>in stock</span></div></div>' +
+    '<div class="meta">' + (b.lang ? '<span class="tag lang">' + esc(b.lang) + '</span> ' : '') + rs(b.price) + (sold ? ' · sold ' + sold : '') + '</div><div class="grow"></div>' +
+    '<button class="btn blue" data-act="sell" data-id="' + place.id + '" data-book="' + b.id + '"' + (have <= 0 || place.closed ? ' disabled' : '') + '>Sell</button></div>';
+}
+function donationCard(place){
+  const n = S.sales.filter(s => s.book === 'DONATION' && s.place === place.id).reduce((t, s) => t + s.amount, 0);
+  return '<div class="card don" data-act="donation" data-id="' + place.id + '"><div class="t"><div class="nm">♥ Donation</div><div class="cnt"><b>' + rs(n).replace('₹', '₹') + '</b><span>received</span></div></div><div class="meta">any amount · tap to record</div></div>';
+}
+function payTable(t){
+  const pays = D.pays.concat(Object.keys(t.byPay).concat(Object.keys(t.pendByPay)).filter(p => !D.pays.includes(p)));
+  let h = '<div class="scrollx"><table class="tbl"><tr><th>Type</th><th class="r">Amount</th></tr>';
+  pays.forEach(p => { if (t.byPay[p]) h += '<tr><td>' + esc(p) + '</td><td class="r">' + rs(t.byPay[p]) + '</td></tr>'; });
+  if (!Object.keys(t.byPay).length) h += '<tr><td colspan="2" class="empty">Nothing collected yet.</td></tr>';
+  h += '<tr class="sum"><td>Collections</td><td class="r">' + rs(t.collected) + '</td></tr>';
+  if (t.pending) h += '<tr class="pend"><td>Still to come</td><td class="r">' + rs(t.pending) + '</td></tr>';
+  h += '<tr class="exp"><td>Expenses</td><td class="r">−' + rs(t.expenses) + '</td></tr>';
+  h += '<tr class="net"><td>Net</td><td class="r">' + rsSigned(t.net) + '</td></tr></table></div>';
+  return h;
+}
+const SHOW = {};
+function salesList(ids, n){
+  const key = (ids || ['all']).join();
+  const all = D.sales.filter(s => inScope(ids, s.place));
+  if (!all.length) return '<div class="empty">No sales yet.</div>';
+  const lim = SHOW[key] || n;
+  return '<div class="rows">' + all.slice(0, lim).map(s => saleRow(s, ids)).join('') + '</div>' +
+    (all.length > lim ? '<div class="more"><button class="btn sm" data-act="showMore" data-key="' + esc(key) + '" data-n="' + (lim + 25) + '">Show more (' + (all.length - lim) + ')</button></div>' : '');
+}
+function saleRow(s, ids, pendOnly){
+  const what = s.lines.map(l => l.book === 'DONATION' ? '♥ Donation' : (l.qty > 1 ? l.qty + ' × ' : '') + esc(bookName(l.book))).join(', ');
+  const where = (!ids || ids.length > 1) ? ' · ' + esc(placeName(s.place)) : '';
+  return '<div class="row' + (s.status === 'pending' ? ' pending' : '') + '"><div class="main"><b>' + what + '</b>' +
+    '<div class="sm">' + fmtWhen(s.when) + where + ' · ' + esc(s.pay) + (s.status === 'pending' ? ' · <span class="tag pend">to come' + (s.buyer ? ' from ' + esc(s.buyer) : '') + '</span>' : (s.buyer ? ' · ' + esc(s.buyer) : '')) + (s.note ? ' · ' + esc(s.note) : '') + ' · by ' + esc(s.by) + '</div></div>' +
+    '<div class="amt">' + rs(s.total) + '</div><div class="btns">' +
+    (s.status === 'pending' ? '<button class="btn gold sm" data-act="markPaid" data-id="' + s.id + '">Mark paid</button>' : '') +
+    (pendOnly ? '' : '<button class="btn sm" data-act="editSale" data-id="' + s.id + '">Edit</button><button class="btn red sm" data-act="deleteSale" data-id="' + s.id + '">Delete</button>') + '</div></div>';
+}
+function expenseRows(xs, showPlace){
+  if (!xs.length) return '<div class="empty">No expenses yet.</div>';
+  return '<div class="rows">' + xs.map(x => '<div class="row"><div class="main"><b>' + esc(x.desc) + '</b><div class="sm">' + fmtDate(x.date) + ' · ' + esc(x.cat) + (showPlace ? ' · ' + esc(placeName(x.place)) : '') + (x.paidBy ? ' · paid by ' + esc(x.paidBy) : '') + (x.note ? ' · ' + esc(x.note) : '') + '</div></div>' +
+    '<div class="amt" style="color:var(--red)">' + rs(x.amount) + '</div><div class="btns"><button class="btn sm" data-act="editExpense" data-id="' + x.id + '">Edit</button><button class="btn red sm" data-act="deleteExpense" data-id="' + x.id + '">Delete</button></div></div>').join('') + '</div>';
+}
+function moveGroups(pid){
+  const g = {}, out = [];
+  S.moves.forEach(m => { if (pid && m.from !== pid && m.to !== pid) return; const id = m.id.split('-')[0]; if (!g[id]) { g[id] = { id, when: m.when, from: m.from, to: m.to, kind: m.kind, note: m.note, by: m.by, items: [] }; out.push(g[id]); } g[id].items.push(m); });
+  return out.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : b.id.slice(1) - a.id.slice(1));
+}
+function movesList(pid){
+  const gs = moveGroups(pid);
+  if (!gs.length) return '<div class="empty">No stock moves yet.</div>';
+  const key = 'mv' + pid, lim = SHOW[key] || 8;
+  return '<div class="rows">' + gs.slice(0, lim).map(g => {
+    const n = g.items.reduce((t, m) => t + Number(m.qty), 0);
+    const head = g.kind === 'add' ? '＋ Added to ' + esc(placeName(g.to)) : g.kind === 'remove' ? '− Taken out of ' + esc(placeName(g.from)) : '⇄ ' + esc(placeName(g.from)) + ' → ' + esc(placeName(g.to));
+    return '<div class="row"><div class="main"><b>' + head + '</b> <span class="sm">(' + n + (n === 1 ? ' book' : ' books') + ')</span><div class="sm">' +
+      g.items.map(m => m.qty + ' × ' + esc(bookName(m.book))).join(', ') + '</div><div class="sm">' + fmtWhen(g.when) + (g.note ? ' · ' + esc(g.note) : '') + ' · by ' + esc(g.by) + '</div></div>' +
+      '<button class="btn sm" data-act="undoMove" data-id="' + g.id + '">Undo</button></div>';
+  }).join('') + '</div>' + (gs.length > lim ? '<div class="more"><button class="btn sm" data-act="showMore" data-key="' + key + '" data-n="' + (lim + 25) + '">Show more (' + (gs.length - lim) + ')</button></div>' : '');
+}
+
+/* ---------- Books ---------- */
+function pgBooks(){
+  const st = {}, sold = soldAt(null);
+  Object.values(D.stock).forEach(m => Object.keys(m).forEach(b => st[b] = (st[b] || 0) + m[b]));
+  const act = booksSorted(S.books.filter(b => b.active !== 'no')), gone = booksSorted(S.books.filter(b => b.active === 'no'));
+  let body = '';
+  if (!act.length) body = '<div class="empty">No books yet. Press ＋ Add a Book.</div>';
+  let cat = null;
+  body += '<div class="rows">';
+  act.forEach(b => {
+    if (b.cat !== cat) { cat = b.cat; body += '<div class="grp">' + esc(cat || 'No category') + '</div>'; }
+    body += '<div class="row"><div class="main"><b>' + bookFull(b) + '</b><div class="sm">' + (st[b.id] || 0) + ' in stock everywhere · ' + (sold[b.id] || 0) + ' sold</div></div><div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button></div>';
+  });
+  body += '</div>';
+  if (gone.length) body += '<div class="grp">Hidden books</div><div class="rows">' + gone.map(b => '<div class="row" style="opacity:.7"><div class="main">' + bookFull(b) + '</div><div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button></div>').join('') + '</div>';
+  return crumbs(null) + '<div class="grid">' + panel('Books', body, { full: true, n: act.length, tools: '<button class="btn gold sm" data-act="addBook">＋ Add a Book</button><button class="btn sm" data-act="addBooks">＋ Add several</button>' }) + '</div>';
+}
+
+/* ---------- Expenses ---------- */
+const XF = { place: '*', cat: '', from: '', to: '', q: '' };
+function expFiltered(){
+  return S.expenses.filter(x => {
+    if (XF.place !== '*') {
+      if (XF.place === '') { if (x.place) return false; }
+      else { const p = D.places[XF.place]; const ids = p ? scopeIds(p) : [XF.place]; if (!ids.includes(x.place)) return false; }
+    }
+    if (XF.cat && x.cat !== XF.cat) return false;
+    if (XF.from && x.date < XF.from) return false;
+    if (XF.to && x.date > XF.to) return false;
+    if (XF.q && !(x.desc + ' ' + x.note + ' ' + x.paidBy + ' ' + x.cat).toLowerCase().includes(XF.q.toLowerCase())) return false;
+    return true;
+  }).sort((a, b) => b.date.localeCompare(a.date) || b.when.localeCompare(a.when));
+}
+function pgExpenses(){
+  const xs = expFiltered(), total = xs.reduce((t, x) => t + x.amount, 0);
+  const byCat = {}, byPlace = {};
+  xs.forEach(x => { byCat[x.cat] = (byCat[x.cat] || 0) + x.amount; const p = x.place ? (D.places[x.place] && D.places[x.place].type === 'event' ? D.places[x.place].region : x.place) : ''; byPlace[p] = (byPlace[p] || 0) + x.amount; });
+  const cats = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]);
+  const bars = (obj, keys, name) => keys.map(k => '<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><span style="min-width:0;overflow-wrap:anywhere">' + esc(name(k)) + '</span><b style="white-space:nowrap">' + rs(obj[k]) + '</b></div>' +
+    '<div style="height:7px;background:#f1e6cf;border-radius:4px;overflow:hidden"><div style="height:100%;width:' + (total ? Math.max(2, obj[k] / total * 100) : 0) + '%;background:var(--red);opacity:.75"></div></div></div>').join('');
+  const allXcats = D.xcats.concat(S.expenses.map(x => x.cat).filter(c => c && !D.xcats.includes(c))).filter((c, i, a) => a.indexOf(c) === i);
+  let f = '<div class="toolbar">' +
+    '<select class="in" style="flex:1 1 180px" data-xf="place"><option value="*">Every place</option><option value=""' + (XF.place === '' ? ' selected' : '') + '>General only</option>' + placeOptions(XF.place === '*' ? '-' : XF.place) + '</select>' +
+    '<select class="in" style="flex:1 1 140px" data-xf="cat"><option value="">Every category</option>' + allXcats.map(c => '<option' + (c === XF.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+    '<input class="in" type="date" style="flex:1 1 130px" data-xf="from" value="' + XF.from + '" title="From">' +
+    '<input class="in" type="date" style="flex:1 1 130px" data-xf="to" value="' + XF.to + '" title="To">' +
+    '<input class="in" type="search" style="flex:2 1 160px" data-xf="q" placeholder="Search" value="' + esc(XF.q) + '"></div>';
+  let h = crumbs(null) + '<div class="totals"><div class="tcard exp"><div class="k">Expenses shown</div><div class="v">' + rs(total) + '</div><div class="x">' + xs.length + (xs.length === 1 ? ' expense' : ' expenses') + '</div></div>' +
+    '<div class="tcard exp"><div class="k">All expenses</div><div class="v">' + rs(S.expenses.reduce((t, x) => t + x.amount, 0)) + '</div></div></div>';
+  h += '<div class="grid">' + panel('Expenses', f + expenseRows(xs, true), { full: true, n: xs.length, tools: '<button class="btn gold sm" data-act="addExpense" data-id="">＋ Add Expense</button><button class="btn sm" data-act="expCsv">⬇ CSV</button>' });
+  h += panel('By Category', cats.length ? bars(byCat, cats, k => k) : '<div class="empty">Nothing to show.</div>');
+  const pk = Object.keys(byPlace).sort((a, b) => byPlace[b] - byPlace[a]);
+  h += panel('By Region', pk.length ? bars(byPlace, pk, k => placeName(k)) : '<div class="empty">Nothing to show.</div>');
+  return h + '</div>';
+}
+
+/* ---------- People ---------- */
+function pgPeople(){
+  const body = '<div class="rows">' + S.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p =>
+    '<div class="row"><div class="main"><b>' + esc(p.name) + '</b>' + (p.login === S.me.login ? ' <span class="tag">you</span>' : '') + '<div class="sm">Login: ' + esc(p.login) + '</div></div><div class="btns">' +
+    '<button class="btn sm" data-act="setPass" data-id="' + esc(p.login) + '">' + (p.login === S.me.login ? 'Change my password' : 'Set new password') + '</button>' +
+    (p.login === S.me.login ? '' : '<button class="btn red sm" data-act="removePerson" data-id="' + esc(p.login) + '">Remove</button>') + '</div></div>').join('') + '</div>' +
+    '<p style="color:var(--muted);font-size:13px;margin:12px 0 0">Everyone with a login can do everything in the app. Give each person their own login so the Activity Log shows who did what.</p>';
+  return crumbs(null) + '<div class="grid">' + panel('People', body, { full: true, n: S.people.length, tools: '<button class="btn gold sm" data-act="addPerson">＋ Add a Person</button>' }) + '</div>';
+}
+
+/* ---------- Activity Log ---------- */
+async function loadLog(){ try { const j = await call('log', {}, true); LOG = j.log; if (route().page === 'log') render(); } catch (e) { toast(e.message, true); } }
+function pgLog(){
+  let body;
+  if (!LOG) body = '<div class="empty">Loading…</div>';
+  else if (!LOG.length) body = '<div class="empty">Nothing yet.</div>';
+  else body = '<div class="rows">' + LOG.map(l => '<div class="row"><div class="main">' + esc(l.what) + '<div class="sm">' + fmtWhen(l.when) + ' · ' + esc(l.by) + '</div></div></div>').join('') + '</div>';
+  return crumbs(null) + '<div class="grid">' + panel('Activity Log', body, { full: true, tools: '<button class="btn sm" data-act="reloadLog">↻ Refresh</button>' }) + '</div>';
+}
+
+/* ---------- Settings ---------- */
+async function loadSheet(){ try { const j = await call('sheetInfo', {}, true); SHEET = j; if (route().page === 'settings') render(); } catch (e) { toast(e.message, true); } }
+function pgSettings(){
+  const s = S.settings;
+  const body = '<form id="setForm">' +
+    '<label class="f"><span>App name (top of every page)</span><input class="in" name="appName" maxlength="60" value="' + esc(s.appName) + '"></label>' +
+    '<label class="f"><span>Line under the name (optional)</span><input class="in" name="subtitle" maxlength="120" value="' + esc(s.subtitle) + '"></label>' +
+    '<div class="two"><label class="f"><span>Book categories (one per line)</span><textarea class="in" name="bookCats">' + esc(s.bookCats) + '</textarea></label>' +
+    '<label class="f"><span>Payment types (one per line)</span><textarea class="in" name="payTypes">' + esc(s.payTypes) + '</textarea></label></div>' +
+    '<label class="f"><span>Kinds of expense (one per line)</span><textarea class="in" name="expenseCats">' + esc(s.expenseCats) + '</textarea></label>' +
+    '<button class="btn gold" type="submit">Save settings</button></form>' +
+    '<p style="color:var(--muted);font-size:13px;margin:12px 0 0">The two header pictures are files in the GitHub repository (public folder), named in config.js.</p>';
+  let g;
+  if (!SHEET) g = '<div class="empty">Loading…</div>';
+  else g = '<p style="margin-top:0">A Google spreadsheet can keep a copy of every record, updated every minute. To connect one, paste these two lines into its script (see the setup guide):</p>' +
+    '<label class="f"><span>App address</span><input class="in" readonly value="' + esc(location.origin) + '" onclick="this.select()"></label>' +
+    '<label class="f"><span>Link code</span><input class="in" readonly value="' + esc(SHEET.linkCode) + '" onclick="this.select()"></label>' +
+    (SHEET.sheetUrl ? '<p>✅ Connected' + (SHEET.sheetSeen ? ' · last checked ' + fmtWhen(SHEET.sheetSeen) : '') + ' · <a href="' + esc(SHEET.sheetUrl) + '" target="_blank" rel="noopener">Open the spreadsheet</a></p>' : '<p style="color:var(--muted)">Not connected yet.</p>') +
+    '<button class="btn sm" data-act="newLinkCode">Make a new link code</button> <span style="color:var(--muted);font-size:13px">(the old code stops working)</span>';
+  return crumbs(null) + '<div class="grid">' + panel('Settings', body, { full: true }) + panel('Google Spreadsheet', g, { full: true }) + '</div>';
+}
+
+/* ---------- pop-up windows ---------- */
+function modal(title, body, opts){
+  opts = opts || {};
+  const ov = document.createElement('div'); ov.className = 'ov';
+  ov.innerHTML = '<div class="modal' + (opts.wide ? ' wide' : '') + '" role="dialog" aria-modal="true"><div class="mh"><h3>' + title + '</h3><button class="x" type="button" aria-label="Close">✕</button></div>' +
+    '<form class="mform"><div class="mb"><p class="err" hidden></p>' + body + '</div><div class="mf"><button type="button" class="btn cancel">Cancel</button>' +
+    (opts.ok !== false ? '<button type="submit" class="btn ' + (opts.danger ? 'red' : 'gold') + ' ok">' + (opts.ok || 'Save') + '</button>' : '') + '</div></form></div>';
+  $('#modals').appendChild(ov);
+  document.body.style.overflow = 'hidden';
+  const close = () => { ov.remove(); if (!$('#modals').children.length) document.body.style.overflow = ''; };
+  $('.x', ov).onclick = close; $('.cancel', ov).onclick = close;
+  const form = $('.mform', ov), err = $('.err', ov);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (!opts.onOk) return close();
+    const btn = $('.ok', ov); btn.disabled = true; err.hidden = true;
+    try { const msg = await opts.onOk(form, ov); close(); if (msg) toast(msg); }
+    catch (x) { err.textContent = x.message; err.hidden = false; $('.mb', ov).scrollTop = 0; ov.scrollTop = 0; }
+    finally { btn.disabled = false; }
+  };
+  setTimeout(() => { const f = $('[autofocus]', ov); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }, 30);
+  if (opts.init) opts.init(form, ov);
+  return ov;
+}
+function sure(title, text, okLabel){ return new Promise(res => { const ov = modal(title, '<p>' + text + '</p>', { ok: okLabel || 'Yes', danger: true, onOk: async () => res(true) }); $('.x', ov).addEventListener('click', () => res(false)); $('.cancel', ov).addEventListener('click', () => res(false)); }); }
+const val = (form, n) => { const e = form.elements[n]; return e ? String(e.value).trim() : ''; };
+function payChips(sel){ return '<div class="chips">' + D.pays.concat(sel && !D.pays.includes(sel) ? [sel] : []).map((p, i) => '<label><input type="radio" name="pay" value="' + esc(p) + '"' + ((sel ? p === sel : i === 0) ? ' checked' : '') + '><span>' + esc(p) + '</span></label>').join('') + '</div>'; }
+function statusChips(sel){ return '<div class="chips"><label><input type="radio" name="status" value="paid"' + (sel !== 'pending' ? ' checked' : '') + '><span>Paid now</span></label><label><input type="radio" name="status" value="pending"' + (sel === 'pending' ? ' checked' : '') + '><span>Still to be paid</span></label></div>'; }
+function stepper(name, v, max){ return '<span class="step"><button type="button" data-st="-1">−</button><input type="number" inputmode="numeric" min="0"' + (max !== undefined ? ' max="' + max + '"' : '') + ' name="' + name + '" value="' + v + '"><button type="button" data-st="1">+</button></span>'; }
+function wireSteppers(ov, onChange){
+  ov.addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (!b) return; const i = b.parentNode.querySelector('input'); let v = (parseInt(i.value, 10) || 0) + Number(b.dataset.st); if (v < 0) v = 0; if (i.max !== '' && v > Number(i.max)) v = Number(i.max); i.value = v; onChange && onChange(); });
+  ov.addEventListener('input', () => onChange && onChange());
+}
+
+/* Sell one book, several books, or edit a sale */
+function saleModal(placeId, opts){
+  opts = opts || {};
+  const place = D.places[placeId], old = opts.sale;
+  const st = Object.assign({}, D.stock[placeId] || {});
+  const mine = {};
+  if (old) old.lines.forEach(l => { if (l.book !== 'DONATION') { st[l.book] = (st[l.book] || 0) + l.qty; mine[l.book] = (mine[l.book] || 0) + l.qty; } });
+  let list = booksSorted(S.books.filter(b => (st[b.id] || 0) > 0 || mine[b.id]));
+  let single = !!opts.book && !old;
+  const row = b => { const l = old ? old.lines.find(x => x.book === b.id) : null; const q = l ? l.qty : (opts.book === b.id ? 1 : 0);
+    return '<div class="qtyrow" data-b="' + b.id + '"' + (single && b.id !== opts.book ? ' hidden' : '') + '><div class="nm"><b>' + esc(b.title) + '</b>' + (b.lang ? ' <small>' + esc(b.lang) + '</small>' : '') + '<br><small>' + (st[b.id] || 0) + ' in stock</small></div>' +
+      '<span class="price">₹<input type="number" inputmode="decimal" min="0" step="any" name="p_' + b.id + '" value="' + (l ? l.price : b.price) + '"></span>' + stepper('q_' + b.id, q, st[b.id] || 0) + '</div>'; };
+  const body = '<div class="sm" style="color:var(--muted);margin-bottom:6px">At <b>' + esc(place.name) + '</b></div>' +
+    (list.length ? list.map(row).join('') : '<div class="empty">No books in stock here.</div>') +
+    (single && list.length > 1 ? '<div style="margin-top:8px"><button type="button" class="btn sm" data-more="1">＋ Add another book</button></div>' : '') +
+    '<div class="bigtotal" id="saleTotal">₹0</div>' +
+    '<label class="f"><span>Payment</span>' + payChips(old && old.pay) + '</label>' +
+    '<label class="f"><span>Paid?</span>' + statusChips(old && old.status) + '</label>' +
+    '<div class="two"><label class="f"><span>Buyer\u2019s name <small style="text-transform:none;letter-spacing:0">(needed if still to be paid)</small></span><input class="in" name="buyer" maxlength="80" value="' + esc(old ? old.buyer : '') + '"></label>' +
+    '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>';
+  const title = old ? 'Edit Sale' : single ? 'Sell ' + esc(bookName(opts.book)) : 'Multiple Book Sale';
+  const ov = modal(title, body, { wide: !single, ok: old ? 'Save changes' : 'Record sale',
+    onOk: async form => {
+      const ls = list.map(b => ({ book: b.id, qty: parseInt(val(form, 'q_' + b.id), 10) || 0, price: Number(val(form, 'p_' + b.id)) || 0 })).filter(l => l.qty > 0);
+      if (!ls.length) throw new Error('Please choose how many copies.');
+      const status = (form.querySelector('[name=status]:checked') || {}).value;
+      const pay = (form.querySelector('[name=pay]:checked') || {}).value;
+      await call('sell', { id: old ? old.id : '', place: placeId, lines: ls, pay, status, buyer: val(form, 'buyer'), note: val(form, 'note') });
+      return old ? 'Sale updated' : 'Sale recorded · ' + rs(ls.reduce((t, l) => t + l.qty * l.price, 0));
+    } });
+  const sum = () => { let t = 0; list.forEach(b => { t += (parseInt(val($('.mform', ov), 'q_' + b.id), 10) || 0) * (Number(val($('.mform', ov), 'p_' + b.id)) || 0); }); $('#saleTotal', ov).textContent = rs(t); };
+  wireSteppers(ov, sum); sum();
+  const more = $('[data-more]', ov); if (more) more.onclick = () => { $$('.qtyrow', ov).forEach(r => r.hidden = false); more.remove(); $('.modal', ov).classList.add('wide'); $('h3', ov).textContent = 'Multiple Book Sale'; };
+}
+function donationModal(placeId, old){
+  const place = D.places[placeId], l = old ? old.lines[0] : null;
+  modal(old ? 'Edit Donation' : '♥ Donation', '<div class="sm" style="color:var(--muted);margin-bottom:8px">At <b>' + esc(place.name) + '</b></div>' +
+    '<label class="f"><span>Amount (₹)</span><input class="in" name="amt" type="number" inputmode="decimal" min="0" step="any" autofocus value="' + (l ? l.amount : '') + '"></label>' +
+    '<label class="f"><span>Payment</span>' + payChips(old && old.pay) + '</label>' +
+    '<label class="f"><span>Paid?</span>' + statusChips(old && old.status) + '</label>' +
+    '<div class="two"><label class="f"><span>Name</span><input class="in" name="buyer" maxlength="80" value="' + esc(old ? old.buyer : '') + '"></label>' +
+    '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>',
+    { ok: old ? 'Save changes' : 'Record donation', onOk: async form => {
+      const amt = Number(val(form, 'amt'));
+      if (!(amt > 0)) throw new Error('Please type the amount.');
+      await call('sell', { id: old ? old.id : '', place: placeId, lines: [{ book: 'DONATION', qty: 0, price: amt }], pay: (form.querySelector('[name=pay]:checked') || {}).value,
+        status: (form.querySelector('[name=status]:checked') || {}).value, buyer: val(form, 'buyer'), note: val(form, 'note') });
+      return 'Donation recorded · ' + rs(amt);
+    } });
+}
+
+/* Add stock, transfer, take out */
+function stockModal(kind, placeId){
+  const place = D.places[placeId];
+  let from = kind === 'add' ? '' : placeId;
+  let to = kind === 'add' ? placeId : '';
+  if (kind === 'transfer') {
+    if (place.type === 'event') { to = place.region; }
+    else { const ev = eventsOf(placeId).filter(e => !e.closed); to = ev.length ? ev[0].id : ''; }
+  }
+  const titles = { add: '＋ Add Stock to ' + esc(place.name), transfer: '⇄ Transfer Books', remove: '− Take Books Out of ' + esc(place.name) };
+  const head = kind === 'transfer' ?
+    '<div class="two"><label class="f"><span>From</span><select class="in" name="from">' + placeOptions(from) + '</select></label>' +
+    '<label class="f"><span>To</span><select class="in" name="to"><option value="">Choose…</option>' + placeOptions(to, { openOnly: true }) + '</select></label></div>' : '';
+  const listFor = f => {
+    const st = f ? (D.stock[f] || {}) : null;
+    const bs = booksSorted(S.books.filter(b => f ? (st[b.id] || 0) > 0 : b.active !== 'no'));
+    if (!bs.length) return '<div class="empty">' + (f ? 'No books in stock at ' + esc(placeName(f)) + '.' : 'No books yet. Add them on the Books page first.') + '</div>';
+    let cat = null, h = '';
+    bs.forEach(b => {
+      if (b.cat !== cat) { cat = b.cat; h += '<div class="grp">' + esc(cat || 'No category') + '</div>'; }
+      h += '<div class="qtyrow"><div class="nm"><b>' + esc(b.title) + '</b>' + (b.lang ? ' <small>' + esc(b.lang) + '</small>' : '') + (f ? '<br><small>' + st[b.id] + ' here</small>' : '') + '</div>' +
+        (f ? '<button type="button" class="btn sm" data-all="' + b.id + '" data-n="' + st[b.id] + '">All</button>' : '') + stepper('q_' + b.id, 0, f ? st[b.id] : undefined) + '</div>';
+    });
+    return h;
+  };
+  const body = head + '<div id="stList">' + listFor(from) + '</div>' +
+    '<label class="f" style="margin-top:12px"><span>' + (kind === 'add' ? 'Where did they come from? (optional)' : kind === 'remove' ? 'Why? (for example damaged, given away)' : 'Note (optional)') + '</span><input class="in" name="note" maxlength="200"></label>';
+  const ov = modal(titles[kind], body, { wide: true, ok: kind === 'add' ? 'Add stock' : kind === 'remove' ? 'Take out' : 'Transfer',
+    onOk: async form => {
+      const f = kind === 'transfer' ? val(form, 'from') : from, t = kind === 'transfer' ? val(form, 'to') : to;
+      if (kind === 'transfer' && !t) throw new Error('Please choose where the books go.');
+      if (kind === 'remove' && !val(form, 'note')) throw new Error('Please say why the books are taken out.');
+      const items = $$('#stList input[type=number]', form).map(i => ({ book: i.name.slice(2), qty: parseInt(i.value, 10) || 0 })).filter(i => i.qty > 0);
+      if (!items.length) throw new Error('Please type how many copies.');
+      await call('moveStock', { kind, from: f, to: t, items, note: val(form, 'note') });
+      const n = items.reduce((s, i) => s + i.qty, 0);
+      return (kind === 'add' ? 'Added ' : kind === 'remove' ? 'Took out ' : 'Moved ') + n + (n === 1 ? ' book' : ' books');
+    } });
+  wireSteppers(ov);
+  ov.addEventListener('click', e => { const b = e.target.closest('[data-all]'); if (b) b.parentNode.querySelector('input[type=number]').value = b.dataset.n; });
+  const fs = $('[name=from]', ov);
+  if (fs) fs.onchange = () => { $('#stList', ov).innerHTML = listFor(fs.value); const ts = $('[name=to]', ov); const keep = ts.value; ts.innerHTML = '<option value="">Choose…</option>' + placeOptions(keep !== fs.value ? keep : '', { openOnly: true }); };
+}
+
+function regionModal(id){
+  const r = id ? D.places[id] : null;
+  modal(r ? 'Edit Region' : '＋ Add Region', '<label class="f"><span>Region name</span><input class="in" name="name" maxlength="80" autofocus value="' + esc(r ? r.name : '') + '" placeholder="for example South India"></label>',
+    { ok: r ? 'Save' : 'Add region', onOk: async form => { const j = await call('saveRegion', { id: id || '', name: val(form, 'name') }); if (!id) location.hash = '#/region/' + j.id; return r ? 'Saved' : 'Region added'; } });
+}
+function eventModal(regionId, id){
+  const e = id ? D.places[id] : null;
+  modal(e ? 'Edit Event' : '＋ Add Event', '<label class="f"><span>Event name</span><input class="in" name="name" maxlength="80" autofocus value="' + esc(e ? e.name : '') + '" placeholder="for example Kartika Festival"></label>' +
+    '<label class="f"><span>Region</span><select class="in" name="region">' + regionsSorted().map(r => '<option value="' + r.id + '"' + (r.id === (e ? e.region : regionId) ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></label>' +
+    '<div class="two"><label class="f"><span>Starts (optional)</span><input class="in" type="date" name="start" value="' + esc(e ? e.start : '') + '"></label><label class="f"><span>Ends (optional)</span><input class="in" type="date" name="end" value="' + esc(e ? e.end : '') + '"></label></div>',
+    { ok: e ? 'Save' : 'Add event', onOk: async form => {
+      if (val(form, 'end') && val(form, 'start') && val(form, 'end') < val(form, 'start')) throw new Error('The event ends before it starts.');
+      const j = await call('saveEvent', { id: id || '', name: val(form, 'name'), region: val(form, 'region'), start: val(form, 'start'), end: val(form, 'end') });
+      if (!id) location.hash = '#/event/' + j.id; return e ? 'Saved' : 'Event added';
+    } });
+}
+function bookModal(id){
+  const b = id ? D.books[id] : null;
+  const langs = [...new Set(S.books.map(x => x.lang).filter(Boolean))].sort();
+  modal(b ? 'Edit Book' : '＋ Add a Book', '<label class="f"><span>Title</span><input class="in" name="title" maxlength="120" autofocus value="' + esc(b ? b.title : '') + '"></label>' +
+    '<div class="two"><label class="f"><span>Language</span><input class="in" name="lang" list="langList" maxlength="40" value="' + esc(b ? b.lang : 'English') + '"><datalist id="langList">' + langs.map(l => '<option value="' + esc(l) + '">').join('') + '</datalist></label>' +
+    '<label class="f"><span>Category</span><select class="in" name="cat">' + D.cats.map(c => '<option' + (b && b.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></label></div>' +
+    '<label class="f"><span>Price (₹)</span><input class="in" name="price" type="number" inputmode="decimal" min="0" step="any" value="' + (b ? b.price : '') + '"></label>' +
+    (b ? '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="hide"' + (b.active === 'no' ? ' checked' : '') + '> Hide this book (it stays in past sales)</label>' : ''),
+    { ok: b ? 'Save' : 'Add book', onOk: async form => {
+      if (val(form, 'price') === '') throw new Error('Please type the price.');
+      await call('saveBook', { book: { id: id || '', title: val(form, 'title'), lang: val(form, 'lang'), cat: val(form, 'cat'), price: val(form, 'price'), active: b ? !form.elements.hide.checked : true } });
+      return b ? 'Saved' : 'Book added';
+    } });
+}
+function booksPasteModal(){
+  modal('＋ Add Several Books', '<p style="margin-top:0">One book per line: <b>Title, Language, Price</b>. You can also paste straight from a spreadsheet (three columns).</p>' +
+    '<label class="f"><span>Books</span><textarea class="in" name="list" style="min-height:160px" placeholder="Bhagavad Gita, English, 350&#10;Bhagavad Gita, Hindi, 300" autofocus></textarea></label>' +
+    '<label class="f"><span>Category for all of them</span><select class="in" name="cat">' + D.cats.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></label>',
+    { ok: 'Add books', onOk: async form => {
+      const rows = val(form, 'list').split('\n').map(l => l.split(/\t|,/).map(x => x.trim())).filter(r => r[0]);
+      if (!rows.length) throw new Error('Please paste at least one book.');
+      const bad = rows.find(r => r.length < 3 || isNaN(Number(String(r[r.length - 1]).replace(/[₹,\s]/g, ''))));
+      if (bad) throw new Error('This line needs a title, language and price: ' + bad.join(', '));
+      let n = 0;
+      for (const r of rows) { const price = r.pop(), lang = r.pop(); await call('saveBook', { book: { title: r.join(', '), lang, cat: val(form, 'cat'), price } }); n++; }
+      return 'Added ' + n + (n === 1 ? ' book' : ' books');
+    } });
+}
+function expenseModal(placeId, id){
+  const x = id ? S.expenses.find(e => e.id === id) : null;
+  const sel = x ? x.place : placeId || '';
+  const cats = D.xcats.concat(x && x.cat && !D.xcats.includes(x.cat) ? [x.cat] : []);
+  const names = S.people.map(p => p.name);
+  modal(x ? 'Edit Expense' : '＋ Add an Expense', '<div class="two"><label class="f"><span>Date</span><input class="in" type="date" name="date" value="' + (x ? x.date : today()) + '"></label>' +
+    '<label class="f"><span>Amount (₹)</span><input class="in" name="amount" type="number" inputmode="decimal" min="0" step="any" value="' + (x ? x.amount : '') + '" autofocus></label></div>' +
+    '<label class="f"><span>What was it for?</span><input class="in" name="desc" maxlength="200" value="' + esc(x ? x.desc : '') + '"></label>' +
+    '<div class="two"><label class="f"><span>Kind of expense</span><select class="in" name="cat">' + cats.map(c => '<option' + (x && x.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></label>' +
+    '<label class="f"><span>Where</span><select class="in" name="place">' + placeOptions(sel, { general: true }) + '</select></label></div>' +
+    '<div class="two"><label class="f"><span>Paid by</span><input class="in" name="paidBy" list="peopleList" maxlength="80" value="' + esc(x ? x.paidBy : S.me.name) + '"><datalist id="peopleList">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist></label>' +
+    '<label class="f"><span>Note</span><input class="in" name="note" maxlength="300" value="' + esc(x ? x.note : '') + '"></label></div>',
+    { ok: x ? 'Save' : 'Add expense', onOk: async form => {
+      await call('saveExpense', { expense: { id: id || '', date: val(form, 'date'), amount: val(form, 'amount'), desc: val(form, 'desc'), cat: val(form, 'cat'), place: val(form, 'place'), paidBy: val(form, 'paidBy'), note: val(form, 'note') } });
+      return x ? 'Expense saved' : 'Expense added';
+    } });
+}
+function personModal(){
+  modal('＋ Add a Person', '<label class="f"><span>Name</span><input class="in" name="name" maxlength="60" autofocus></label>' +
+    '<label class="f"><span>Login (for example their first name or email)</span><input class="in" name="login" autocapitalize="none" autocomplete="off" maxlength="80"></label>' +
+    '<label class="f"><span>Password (at least 4 characters)</span><input class="in" name="password" type="text" autocomplete="new-password" maxlength="100"></label>' +
+    '<p style="color:var(--muted);font-size:13px;margin:0">Send them the app link, their login and this password. They can change the password after signing in (People › Change my password).</p>',
+    { ok: 'Add person', onOk: async form => { await call('addPerson', { name: val(form, 'name'), login: val(form, 'login'), password: form.elements.password.value }); return 'Login added'; } });
+}
+function passModal(login){
+  const p = S.people.find(x => x.login === login), me = login === S.me.login;
+  modal(me ? 'Change My Password' : 'New Password for ' + esc(p.name), '<label class="f"><span>New password (at least 4 characters)</span><input class="in" name="password" type="password" autocomplete="new-password" maxlength="100" autofocus></label>' +
+    '<label class="f"><span>Type it again</span><input class="in" name="again" type="password" autocomplete="new-password" maxlength="100"></label>',
+    { ok: 'Save password', onOk: async form => { if (form.elements.password.value !== form.elements.again.value) throw new Error('The two passwords are different.'); await call('setPassword', { login, password: form.elements.password.value }); return 'Password saved'; } });
+}
+
+/* ---------- one listener for every button ---------- */
+document.addEventListener('click', async e => {
+  const go = e.target.closest('[data-go]');
+  if (go && !e.target.closest('button')) { location.hash = go.dataset.go; return; }
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  if (b.tagName === 'A') e.preventDefault();
+  try {
+    switch (a) {
+      case 'addRegion': return regionModal();
+      case 'editRegion': return regionModal(id);
+      case 'addEvent': return eventModal(id);
+      case 'editEvent': return eventModal(D.places[id].region, id);
+      case 'closePlace': {
+        const p = D.places[id];
+        if (!p.closed && !await sure('Close ' + esc(p.name) + '?', 'Everything recorded stays. New sales and new stock stop until it is reopened.', 'Close')) return;
+        if (p.type === 'region') await call('saveRegion', { id, name: p.name, closed: !p.closed });
+        else await call('saveEvent', { id, name: p.name, region: p.region, start: p.start, end: p.end, closed: !p.closed });
+        return toast(p.closed ? 'Reopened' : 'Closed');
+      }
+      case 'deletePlace': {
+        const p = D.places[id];
+        if (!await sure('Delete ' + esc(p.name) + '?', 'This can\u2019t be undone.', 'Delete')) return;
+        await call('deletePlace', { id }); location.hash = p.type === 'event' ? '#/region/' + p.region : '#/'; return toast('Deleted');
+      }
+      case 'sell': return saleModal(id, { book: b.dataset.book });
+      case 'multiSale': return saleModal(id, {});
+      case 'donation': if (D.places[id].closed) return toast(D.places[id].name + ' is closed.', true); return donationModal(id);
+      case 'editSale': { const s = D.saleById[id]; return s.lines.length === 1 && s.lines[0].book === 'DONATION' ? donationModal(s.place, s) : saleModal(s.place, { sale: s }); }
+      case 'deleteSale': { const s = D.saleById[id]; if (!await sure('Delete this sale?', s.lines.map(l => l.book === 'DONATION' ? 'Donation' : l.qty + ' × ' + esc(bookName(l.book))).join(', ') + ' · ' + rs(s.total) + '. The books go back into stock.', 'Delete')) return; await call('deleteSale', { id }); return toast('Sale deleted'); }
+      case 'markPaid': {
+        const s = D.saleById[id];
+        return modal('Mark as Paid', '<p style="margin-top:0">' + rs(s.total) + (s.buyer ? ' from <b>' + esc(s.buyer) + '</b>' : '') + '</p><label class="f"><span>Paid by</span>' + payChips(s.pay) + '</label>',
+          { ok: 'Mark paid', onOk: async form => { await call('markPaid', { id, pay: (form.querySelector('[name=pay]:checked') || {}).value }); return 'Marked as paid'; } });
+      }
+      case 'stock': return stockModal(b.dataset.kind, id);
+      case 'undoMove': if (!await sure('Undo this stock move?', 'The books go back to where they were.', 'Undo')) return; await call('undoMove', { id }); return toast('Undone');
+      case 'addExpense': return expenseModal(id);
+      case 'editExpense': return expenseModal('', id);
+      case 'deleteExpense': { const x = S.expenses.find(z => z.id === id); if (!await sure('Delete this expense?', esc(x.desc) + ' · ' + rs(x.amount), 'Delete')) return; await call('deleteExpense', { id }); return toast('Expense deleted'); }
+      case 'expPlace': XF.place = id; location.hash = '#/expenses'; return;
+      case 'expCsv': return csv('expenses-' + today(), ['Date', 'Place', 'Region', 'Kind', 'Description', 'Amount (INR)', 'Paid by', 'Note', 'Recorded by'],
+        expFiltered().map(x => [x.date, placeName(x.place), x.place && D.places[x.place] ? placeName(D.places[x.place].region) : '', x.cat, x.desc, x.amount, x.paidBy, x.note, x.by]));
+      case 'salesCsv': {
+        const p = id ? D.places[id] : null, ids = scopeIds(p);
+        return csv('sales-' + (p ? p.name : 'all') + '-' + today(), ['When', 'Place', 'Region', 'Book', 'Language', 'Copies', 'Price (INR)', 'Amount (INR)', 'Payment', 'Status', 'Buyer', 'Note', 'By'],
+          S.sales.filter(s => inScope(ids, s.place)).sort((x, y) => x.when.localeCompare(y.when)).map(s => [s.when, placeName(s.place), D.places[s.place] ? placeName(D.places[s.place].region) : '', bookName(s.book), (D.books[s.book] || {}).lang || '', s.qty, s.price, s.amount, s.pay, s.status === 'pending' ? 'still to be paid' : 'paid', s.buyer, s.note, s.by]));
+      }
+      case 'showMore': SHOW[b.dataset.key] = Number(b.dataset.n); return render();
+      case 'addBook': return bookModal();
+      case 'addBooks': return booksPasteModal();
+      case 'editBook': return bookModal(id);
+      case 'addPerson': return personModal();
+      case 'setPass': return passModal(id);
+      case 'removePerson': { const p = S.people.find(x => x.login === id); if (!await sure('Remove ' + esc(p.name) + '?', 'They won\u2019t be able to sign in any more. Everything they recorded stays.', 'Remove')) return; await call('removePerson', { login: id }); return toast('Removed'); }
+      case 'reloadLog': LOG = null; render(); return;
+      case 'newLinkCode': if (!await sure('Make a new link code?', 'The spreadsheet stops updating until its script has the new code.', 'Make new code')) return; { const j = await call('newLinkCode', {}); SHEET = Object.assign({}, SHEET, { linkCode: j.linkCode }); render(); return toast('New link code made'); }
+    }
+  } catch (x) { toast(x.message, true); }
+});
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'setForm') return;
+  e.preventDefault();
+  const f = e.target, o = {};
+  ['appName', 'subtitle', 'bookCats', 'payTypes', 'expenseCats'].forEach(k => o[k] = f.elements[k].value);
+  if (!o.appName.trim()) return toast('Please give the app a name.', true);
+  try { await call('saveSettings', { settings: o }); toast('Settings saved'); } catch (x) { toast(x.message, true); }
+});
+document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.xf; if (!k) return; XF[k] = e.target.value; clearTimeout(XF.t);
+  XF.t = setTimeout(() => { const pos = e.target.selectionStart; render(); const n = $('[data-xf="' + k + '"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } }, k === 'q' ? 300 : 0); });
+$('#menuBtn').onclick = () => document.body.classList.toggle('nav-open');
+$('#navShade').onclick = () => document.body.classList.remove('nav-open');
+$('#signOut').onclick = async e => { e.preventDefault(); try { await call('signOut', {}, true); } catch (x) {} signedOut(); };
+
+/* ---------- signing in ---------- */
+function pictures(){
+  $$('.picL').forEach(i => { i.src = CFG.LEFT_PICTURE || 'picture-left.svg'; });
+  $$('.picR').forEach(i => { i.src = CFG.RIGHT_PICTURE || 'picture-right.svg'; });
+}
+function signedOut(){ TOKEN = null; store.del('bs_token'); S = null; $('#app').hidden = true; $$('#modals .ov').forEach(o => o.remove()); document.body.style.overflow = ''; showSignIn(); }
+async function showSignIn(){
+  $('#signin').hidden = false;
+  const body = $('#siBody'), lead = $('#siLead');
+  body.innerHTML = '<p class="empty" style="text-align:center">Connecting…</p>';
+  let hello;
+  try { hello = await call('hello', {}, true); }
+  catch (e) { lead.textContent = 'Could not reach the server.'; body.innerHTML = '<p>' + esc(e.message) + '</p><button class="btn gold" onclick="location.reload()">Try again</button>'; return; }
+  $$('.appName').forEach(e => e.textContent = hello.appName || 'Book Sales'); document.title = hello.appName || 'Book Sales';
+  if (hello.needsFirstPerson) {
+    lead.textContent = 'Welcome! Create the first login. You can add everyone else afterwards.';
+    body.innerHTML = '<form id="siForm"><label class="f"><span>Your name</span><input class="in" name="name" maxlength="60" required></label>' +
+      '<label class="f"><span>Login</span><input class="in" name="login" autocapitalize="none" autocomplete="username" maxlength="80" required></label>' +
+      '<label class="f"><span>Password (at least 4 characters)</span><input class="in" name="password" type="password" autocomplete="new-password" required></label>' +
+      '<label class="f"><span>Type it again</span><input class="in" name="again" type="password" autocomplete="new-password" required></label>' +
+      '<p class="err" style="color:var(--red);font-weight:600" hidden></p><button class="btn gold" type="submit">Create login</button></form>';
+  } else {
+    lead.textContent = 'Please sign in.';
+    body.innerHTML = '<form id="siForm"><label class="f"><span>Login</span><input class="in" name="login" autocapitalize="none" autocomplete="username" maxlength="80" required></label>' +
+      '<label class="f"><span>Password</span><input class="in" name="password" type="password" autocomplete="current-password" required></label>' +
+      '<p class="err" style="color:var(--red);font-weight:600" hidden></p><button class="btn gold" type="submit">Sign in</button>' +
+      '<p style="color:var(--muted);font-size:13px;text-align:center;margin:12px 0 0">Forgot your password? Ask anyone with a login to set a new one (People page).</p></form>';
+  }
+  $('#siForm').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, err = $('.err', f), btn = $('button[type=submit]', f);
+    err.hidden = true; btn.disabled = true;
+    try {
+      let j;
+      if (hello.needsFirstPerson) {
+        if (f.elements.password.value !== f.elements.again.value) throw new Error('The two passwords are different.');
+        j = await call('firstPerson', { name: f.elements.name.value, login: f.elements.login.value, password: f.elements.password.value }, true);
+      } else j = await call('signIn', { login: f.elements.login.value, password: f.elements.password.value }, true);
+      TOKEN = j.token; store.set('bs_token', TOKEN);
+      await start();
+    } catch (x) { err.textContent = x.message; err.hidden = false; }
+    finally { btn.disabled = false; }
+  };
+}
+async function start(){
+  try {
+    setStatus('busy', 'Loading…');
+    const j = await call('state', {}, true);
+    if (!j.state) throw new Error('No data');
+    $('#signin').hidden = true; $('#app').hidden = false;
+    setStatus('', 'Up to date · ' + nowHM());
+  } catch (e) {
+    if (!TOKEN) return;
+    $('#signin').hidden = false; $('#siLead').textContent = 'Could not load the app.';
+    $('#siBody').innerHTML = '<p>' + esc(e.message) + '</p><button class="btn gold" onclick="location.reload()">Try again</button>';
+  }
+}
+/* Pick up other people's changes. */
+setInterval(async () => {
+  if (!S || busy || document.hidden) return;
+  try {
+    const j = await call('ver', {}, true);
+    if (j.ver !== S.ver) { await call('state', {}, true); LOG = null; }
+    setStatus('', 'Up to date · ' + nowHM());
+  } catch (e) { setStatus('bad', 'Offline · retrying'); }
+}, Math.max(10, Number(CFG.REFRESH_SECONDS) || 30) * 1000);
+
+pictures();
+if (TOKEN) start(); else showSignIn();
+</script>
+</body>
+</html>

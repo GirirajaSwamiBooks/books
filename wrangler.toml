@@ -1,0 +1,19 @@
+# Cloudflare's settings for Book Sales. The name below becomes the app's
+# address: https://book-sales.<your-subdomain>.workers.dev
+name = "book-sales"
+main = "server/worker.js"
+compatibility_date = "2025-06-01"
+
+# The web page
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# The records (a SQLite database inside one Durable Object; free plan)
+[[durable_objects.bindings]]
+name = "RECORDS"
+class_name = "Records"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Records"]
