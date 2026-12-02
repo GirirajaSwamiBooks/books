@@ -83,7 +83,7 @@ The app's sign-in page opens by saying Google sign-in isn't set up yet. This par
 4. In an event: **⇄ Transfer** books in from the region, then press **Sell** on a book.
 5. **People** › **＋ Add a Person**: their name and the Google account (email) they use. Send them the app link;
    they press **Sign in with Google**. **Remove** stops someone signing in (what they recorded stays).
-6. **Settings**: the app's name, book categories, payment types and kinds of expense.
+6. **Settings**: the app's name, payment types and kinds of expense.
 
 ## Part E: the Google spreadsheet
 

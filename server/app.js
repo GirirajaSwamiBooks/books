@@ -17,7 +17,7 @@ var SESSION_DAYS = 60;                     // how long a sign-in lasts on a devi
 /* Each tab: [key used by the app, column heading in the Sheet] */
 export var TABS = {
   'People':      [['name','Name'],['login','Google account (email)'],['added','Added'],['active','Active']],
-  'Books':       [['id','Book ID'],['title','Title'],['lang','Language'],['cat','Category'],['price','Price (₹)'],['active','Active'],['added','Added']],
+  'Books':       [['id','Book ID'],['title','Title'],['lang','Language'],['price','Price (₹)'],['active','Active'],['added','Added']],
   'Regions':     [['id','Region ID'],['name','Name'],['closed','Closed'],['added','Added']],
   'Events':      [['id','Event ID'],['region','Region ID'],['name','Name'],['start','Start'],['end','End'],['closed','Closed'],['added','Added']],
   'Stock Moves': [['id','Move ID'],['when','When'],['book','Book ID'],['title','Title'],['from','From ID'],['fromName','From'],
@@ -34,7 +34,6 @@ export var TABS = {
 var DEFAULT_SETTINGS = {
   appName: 'Book Sales',
   subtitle: '',
-  bookCats: 'Big Books\nSmall Books\nOther',
   payTypes: 'Cash\nUPI\nCard\nBank Transfer',
   expenseCats: 'Printing\nShipping\nTravel\nFood\nVenue\nSupplies\nOther'
 };
@@ -151,14 +150,14 @@ var ACTIONS = {
       x.title.toLowerCase() === title.toLowerCase() && String(x.lang).toLowerCase() === String(b.lang || '').trim().toLowerCase(); })[0];
     if (clash) throw new Error('"' + title + '" in ' + (b.lang || 'that language') + ' is already in the list.');
     if (row) {
-      row.title = title; row.lang = clip_(b.lang, 40); row.cat = clip_(b.cat, 40); row.price = price;
+      row.title = title; row.lang = clip_(b.lang, 40); row.price = price;
       if (b.active !== undefined) row.active = b.active ? 'yes' : 'no';
       put_('Books', row);
       logIt_(r.me.name, 'Edited the book ' + title + ' (₹' + price + ')');
       return { id: row.id };
     }
     var id = nextId_('Books', 'B');
-    add_('Books', { id: id, title: title, lang: clip_(b.lang, 40), cat: clip_(b.cat, 40), price: price, active: 'yes', added: now_() });
+    add_('Books', { id: id, title: title, lang: clip_(b.lang, 40), price: price, active: 'yes', added: now_() });
     logIt_(r.me.name, 'Added the book ' + title + (b.lang ? ' (' + b.lang + ')' : '') + ' at ₹' + price);
     return { id: id };
   },
@@ -352,7 +351,7 @@ function state_(me) {
     me: { name: me.name, login: me.login },
     settings: settings_(),
     people: people_().map(function (p) { return { name: p.name, login: p.login }; }),
-    books: strip(rows_('Books'), ['id', 'title', 'lang', 'cat', 'price', 'active']),
+    books: strip(rows_('Books'), ['id', 'title', 'lang', 'price', 'active']),
     regions: strip(rows_('Regions'), ['id', 'name', 'closed']),
     events: strip(rows_('Events'), ['id', 'region', 'name', 'start', 'end', 'closed']),
     moves: strip(rows_('Stock Moves').filter(live), ['id', 'when', 'book', 'from', 'to', 'qty', 'kind', 'note', 'by']),
@@ -393,11 +392,11 @@ function sheetTables_() {
   rows_('Regions').forEach(function (rg) { plist.push(rg); rows_('Events').filter(function (e) { return e.region === rg.id; }).forEach(function (e) { plist.push(e); }); });
   var have = {};
   plist.forEach(function (p) { have[p.id] = stockAt_(p.id); });
-  var stock = [['Book', 'Language', 'Category', 'Total'].concat(plist.map(function (p) { return p.region ? p.name + ' (' + regionOf[p.id] + ')' : p.name + ' (region stock)'; }))];
+  var stock = [['Book', 'Language', 'Total'].concat(plist.map(function (p) { return p.region ? p.name + ' (' + regionOf[p.id] + ')' : p.name + ' (region stock)'; }))];
   rows_('Books').forEach(function (b) {
     var nums = plist.map(function (p) { return have[p.id][b.id] || 0; }), total = nums.reduce(function (a, c) { return a + c; }, 0);
     if (b.active === 'no' && !total) return;
-    stock.push([b.title, b.lang, b.cat, total].concat(nums));
+    stock.push([b.title, b.lang, total].concat(nums));
   });
   return [
     { name: 'Summary', rows: summary },
@@ -408,8 +407,8 @@ function sheetTables_() {
     { name: 'Stock on Hand', rows: stock },
     { name: 'Stock Moves', rows: [['When', 'Kind', 'From', 'To', 'Book', 'Copies', 'Note', 'By']]
       .concat(moves.map(function (x) { return [x.when, x.kind === 'add' ? 'added' : x.kind === 'remove' ? 'taken out' : 'transfer', x.fromName, x.toName, x.title, x.qty, x.note, x.by]; })) },
-    { name: 'Books', rows: [['Title', 'Language', 'Category', 'Price (₹)', 'Hidden']]
-      .concat(rows_('Books').map(function (b) { return [b.title, b.lang, b.cat, b.price, b.active === 'no' ? 'yes' : '']; })) },
+    { name: 'Books', rows: [['Title', 'Language', 'Price (₹)', 'Hidden']]
+      .concat(rows_('Books').map(function (b) { return [b.title, b.lang, b.price, b.active === 'no' ? 'yes' : '']; })) },
     { name: 'Regions & Events', rows: [['Region', 'Event', 'Starts', 'Ends', 'Closed']]
       .concat([].concat.apply([], rows_('Regions').map(function (rg) {
         return [[rg.name, '', '', '', rg.closed === 'yes' ? 'yes' : '']].concat(rows_('Events').filter(function (e) { return e.region === rg.id; })

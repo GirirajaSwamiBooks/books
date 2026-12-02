@@ -33,7 +33,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       if (u.startsWith('http://app.test/')) {
         const rel = new URL(u).pathname.slice(1) || 'index.html';
         const f = path.join(ROOT, rel);
-        if (rel === 'config.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('PASTE_YOUR_CLOUDFLARE_ADDRESS_HERE/api', api) });
+        if (rel === 'config.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace(/SERVER_URL:\s*'[^']*'/, "SERVER_URL: '" + api + "'") });
         if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : rel.endsWith('.png') ? 'image/png' : 'text/javascript' });
         return route.fulfill({ status: 404, body: '' });
       }
@@ -59,15 +59,16 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       await pg.click('text=＋ Add a Book'); await wait(200); await pg.fill('.modal [name=title]', ti); await pg.fill('.modal [name=lang]', la); await pg.fill('.modal [name=price]', String(pr)); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached' });
     }
     await pg.click('text=＋ Add several'); await pg.fill('.modal [name=list]', 'Coming Back, English, 80\nBeyond Birth and Death, Tamil, 60\nKrishna Book Vol 1, English, 1200');
-    await pg.selectOption('.modal [name=cat]', 'Small Books'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached' });
+    ok('no category on the add-several form', !(await pg.$('.modal [name=cat]'))); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached' });
     ok('six books', await pg.evaluate(() => S.books.length) === 6);
+    ok('no category anywhere on the Books page', !/categor|big books|small books/i.test(await pg.innerText('body')));
     await shot(pg, 'p-books');
     // region + event
     await pg.evaluate(() => location.hash = '#/'); await wait(200);
     await pg.click('text=＋ Add Region'); await pg.fill('.modal [name=name]', 'South India'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('region page opens', await pg.evaluate(() => location.hash.startsWith('#/region/')));
     await pg.click('[data-act=stock][data-kind=add]'); await wait(200);
-    await pg.evaluate(() => document.querySelectorAll('.modal .step input').forEach((i, n) => i.value = [40, 20, 30, 50, 25, 6][n]));
+    await pg.evaluate(() => Object.entries({ B1: 40, B2: 20, B3: 30, B4: 50, B5: 25, B6: 6 }).forEach(([b, n]) => document.querySelector('.modal [name=q_' + b + ']').value = n));
     await pg.fill('.modal [name=note]', 'From the printer');
     await shot(pg, 'p-addstock');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
@@ -77,19 +78,19 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => document.querySelectorAll('.modal [name=from]')[0].value);
     // transfer from the region into the event
     await pg.evaluate(() => { const f = document.querySelector('.modal [name=from]'); f.value = 'R1'; f.dispatchEvent(new Event('change')); const t = document.querySelector('.modal [name=to]'); t.value = 'E1'; });
-    await pg.evaluate(() => document.querySelectorAll('.modal [data-all]').forEach((b, n) => { if (n < 4) b.click(); }));
+    await pg.evaluate(() => ['B1', 'B2', 'B3', 'B5'].forEach(b => document.querySelector('.modal [data-all=' + b + ']').click()));
     await shot(pg, 'p-transfer');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('books arrived at the event', await pg.evaluate(() => (D.stock.E1 || {}).B1 === 40));
     // sell one
     await pg.click('.card [data-act=sell][data-book=B1]'); await wait(200);
-    await pg.click('.modal [data-st="1"]');
+    await pg.click('.modal [data-b=B1] [data-st="1"]');
     await shot(pg, 'p-sell');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('sold 2', await pg.evaluate(() => S.sales.length === 1 && S.sales[0].qty === 2 && S.sales[0].amount === 700));
     // multiple sale, pending
     await pg.click('text=＋ Multiple Book Sale'); await wait(200);
-    await pg.evaluate(() => { const q = document.querySelectorAll('.modal .step input'); q[1].value = 1; q[2].value = 3; q[2].dispatchEvent(new Event('input', { bubbles: true })); });
+    await pg.evaluate(() => { const q = b => document.querySelector('.modal [name=q_' + b + ']'); q('B2').value = 1; q('B3').value = 3; q('B3').dispatchEvent(new Event('input', { bubbles: true })); });
     await pg.click('.modal .chips >> text=UPI'); await pg.click('.modal >> text=Still to be paid');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('a pending sale needs a name', await pg.isVisible('.modal .err'));

@@ -72,8 +72,6 @@ main{padding:16px 18px 60px;max-width:1500px}
 .tcard .v small{font:600 12px var(--sans);color:var(--muted);letter-spacing:.06em;margin-left:4px}
 .tcard .x{font-size:12.5px;color:var(--muted);margin-top:2px}
 .tcard.c1{border-left-color:#c27a1b}.tcard.c1 .v{color:#b8741a}
-.tcard.c2{border-left-color:var(--blue)}.tcard.c2 .v{color:var(--blue)}
-.tcard.c3{border-left-color:#7a6a58}.tcard.c3 .v{color:#6a5a48}
 .tcard.money{border-left-color:var(--green)}.tcard.money .v{color:var(--green)}
 .tcard.exp{border-left-color:var(--red)}.tcard.exp .v{color:var(--red)}
 .tcard.net{border-left-color:var(--net)}.tcard.net .v{color:var(--net)}
@@ -107,8 +105,6 @@ main{padding:16px 18px 60px;max-width:1500px}
 /* ---------- book cards ---------- */
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px}
 .card{background:#fffaf0;border:1px solid var(--line);border-left:4px solid #c27a1b;border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;min-width:0}
-.card.c2{border-left-color:var(--blue)}
-.card.c3{border-left-color:#8c7b67}
 .card .t{display:flex;justify-content:space-between;gap:6px}
 .card .nm{font-weight:700;overflow-wrap:break-word;word-break:normal;hyphens:auto;min-width:0}
 .card .cnt{text-align:right;flex:none}
@@ -204,10 +200,11 @@ textarea.in{min-height:90px;resize:vertical}
   body.nav-open #nav{transform:none}
   body.nav-open #navShade{display:block;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:29}
   #wrap{margin-left:0}
-  #menuBtn{display:inline-flex;position:absolute;left:10px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:var(--ink);font-size:22px;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
-  #hdr{position:relative;grid-template-columns:52px 1fr 52px;padding:10px 10px 10px;gap:8px}
+  /* Phones: both pictures stay in the top row; the ☰ and the status share a row underneath (as in the main app). */
+  #menuBtn{display:inline-flex;position:absolute;left:10px;bottom:8px;width:40px;height:40px;border-radius:50%;border:0;background:#fff;color:var(--ink);font-size:22px;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
+  #hdr{position:relative;grid-template-columns:52px 1fr 52px;padding:10px 10px 56px;gap:8px}
+  #hdr .bar{position:absolute;left:60px;right:60px;bottom:16px;margin:0}
   #hdr .pic{width:50px;height:58px;border-radius:10px}
-  #hdr .pic.l{visibility:hidden}
   #hdr h1{font-size:22px}
   #hdr .where{font-size:11px}
   main{padding:12px 12px 60px}
@@ -330,10 +327,9 @@ function take(st){ S = st; derive(); render(); }
 
 /* ---------- working things out ---------- */
 function derive(){
-  D = { books: {}, places: {}, stock: {}, sales: [], saleById: {}, cats: lines(S.settings.bookCats), pays: lines(S.settings.payTypes), xcats: lines(S.settings.expenseCats) };
-  if (!D.cats.length) D.cats = ['Books'];
+  D = { books: {}, places: {}, stock: {}, sales: [], saleById: {}, pays: lines(S.settings.payTypes), xcats: lines(S.settings.expenseCats) };
   if (!D.pays.length) D.pays = ['Cash'];
-  S.books.forEach(b => { b.price = Number(b.price) || 0; D.books[b.id] = b; if (b.cat && !D.cats.includes(b.cat)) D.cats.push(b.cat); });
+  S.books.forEach(b => { b.price = Number(b.price) || 0; D.books[b.id] = b; });
   S.regions.forEach(r => D.places[r.id] = { id: r.id, name: r.name, type: 'region', closed: r.closed === 'yes', region: r.id });
   S.events.forEach(e => D.places[e.id] = { id: e.id, name: e.name, type: 'event', closed: e.closed === 'yes', region: e.region, start: e.start, end: e.end });
   const st = D.stock, add = (p, b, n) => { (st[p] = st[p] || {})[b] = ((st[p] || {})[b] || 0) + n; };
@@ -350,7 +346,6 @@ function derive(){
   ['appName'].forEach(() => $$('.appName').forEach(e => e.textContent = S.settings.appName || 'Book Sales'));
   document.title = S.settings.appName || 'Book Sales';
 }
-const catNo = b => { const i = D.cats.indexOf((b && b.cat) || ''); return i < 0 ? 3 : Math.min(i + 1, 3); };
 const bookName = id => id === 'DONATION' ? 'Donation' : (D.books[id] ? D.books[id].title : 'A removed book');
 const bookFull = b => esc(b.title) + (b.lang ? ' <span class="tag lang">' + esc(b.lang) + '</span>' : '');
 const placeName = id => id ? (D.places[id] ? D.places[id].name : 'A removed place') : 'General';
@@ -358,12 +353,12 @@ const eventsOf = rid => S.events.filter(e => e.region === rid).map(e => D.places
 const regionsSorted = () => S.regions.map(r => D.places[r.id]).sort((a, b) => (a.closed - b.closed) || a.name.localeCompare(b.name));
 function scopeIds(place){ if (!place) return null; return place.type === 'region' ? [place.id].concat(eventsOf(place.id).map(e => e.id)) : [place.id]; }
 const inScope = (ids, p) => !ids || ids.includes(p);
-const booksSorted = list => list.slice().sort((a, b) => catNo(a) - catNo(b) || D.cats.indexOf(a.cat) - D.cats.indexOf(b.cat) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) || String(a.lang).localeCompare(String(b.lang)));
+const booksSorted = list => list.slice().sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) || String(a.lang).localeCompare(String(b.lang)));
 function totals(ids){
-  const t = { sold: {}, books: 0, collected: 0, pending: 0, byPay: {}, pendByPay: {}, donations: 0, expenses: 0, byCat: {} };
+  const t = { books: 0, collected: 0, pending: 0, byPay: {}, pendByPay: {}, donations: 0, expenses: 0, byCat: {} };
   S.sales.forEach(s => {
     if (!inScope(ids, s.place)) return;
-    if (s.book !== 'DONATION') { const c = (D.books[s.book] || {}).cat || 'Other'; t.sold[c] = (t.sold[c] || 0) + s.qty; t.books += s.qty; }
+    if (s.book !== 'DONATION') t.books += s.qty;
     else t.donations += s.amount;
     if (s.status === 'pending') { t.pending += s.amount; t.pendByPay[s.pay] = (t.pendByPay[s.pay] || 0) + s.amount; }
     else { t.collected += s.amount; t.byPay[s.pay] = (t.byPay[s.pay] || 0) + s.amount; }
@@ -424,11 +419,7 @@ function crumbs(place){
 }
 function totalsBar(t){
   let h = '<div class="totals">';
-  const cats = D.cats.filter(c => t.sold[c]);
-  (cats.length ? cats : [D.cats[0]]).forEach(c => {
-    const n = D.cats.indexOf(c);
-    h += '<div class="tcard c' + Math.min(n + 1, 3) + '"><div class="k">' + esc(c) + '</div><div class="v">' + (t.sold[c] || 0) + '<small>SOLD</small></div></div>';
-  });
+  h += '<div class="tcard c1"><div class="k">Books</div><div class="v">' + t.books + '<small>SOLD</small></div></div>';
   h += '<div class="tcard money"><div class="k">Collections</div><div class="v">' + rs(t.collected) + '</div>' +
     (t.pending ? '<div class="x"><span class="pend">' + rs(t.pending) + ' still to come</span></div>' : t.donations ? '<div class="x">incl. ' + rs(t.donations) + ' donations</div>' : '') + '</div>';
   h += '<div class="tcard exp"><div class="k">Expenses</div><div class="v">' + rs(t.expenses) + '</div></div>';
@@ -515,8 +506,7 @@ function pgPlace(place){
   return h + '</div>';
 }
 function bookCard(b, have, sold, place){
-  const c = catNo(b);
-  return '<div class="card c' + c + (have <= 0 ? ' out' : '') + '"><div class="t"><div class="nm">' + esc(b.title) + '</div><div class="cnt"><b' + (have <= 0 ? ' class="zero"' : '') + '>' + have + '</b><span>in stock</span></div></div>' +
+  return '<div class="card' + (have <= 0 ? ' out' : '') + '"><div class="t"><div class="nm">' + esc(b.title) + '</div><div class="cnt"><b' + (have <= 0 ? ' class="zero"' : '') + '>' + have + '</b><span>in stock</span></div></div>' +
     '<div class="meta">' + (b.lang ? '<span class="tag lang">' + esc(b.lang) + '</span> ' : '') + rs(b.price) + (sold ? ' · sold ' + sold : '') + '</div><div class="grow"></div>' +
     '<button class="btn blue" data-act="sell" data-id="' + place.id + '" data-book="' + b.id + '"' + (have <= 0 || place.closed ? ' disabled' : '') + '>Sell</button></div>';
 }
@@ -583,10 +573,8 @@ function pgBooks(){
   const act = booksSorted(S.books.filter(b => b.active !== 'no')), gone = booksSorted(S.books.filter(b => b.active === 'no'));
   let body = '';
   if (!act.length) body = '<div class="empty">No books yet. Press ＋ Add a Book.</div>';
-  let cat = null;
   body += '<div class="rows">';
   act.forEach(b => {
-    if (b.cat !== cat) { cat = b.cat; body += '<div class="grp">' + esc(cat || 'No category') + '</div>'; }
     body += '<div class="row"><div class="main"><b>' + bookFull(b) + '</b><div class="sm">' + (st[b.id] || 0) + ' in stock everywhere · ' + (sold[b.id] || 0) + ' sold</div></div><div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button></div>';
   });
   body += '</div>';
@@ -658,9 +646,8 @@ function pgSettings(){
   const body = '<form id="setForm">' +
     '<label class="f"><span>App name (top of every page)</span><input class="in" name="appName" maxlength="60" value="' + esc(s.appName) + '"></label>' +
     '<label class="f"><span>Line under the name (optional)</span><input class="in" name="subtitle" maxlength="120" value="' + esc(s.subtitle) + '"></label>' +
-    '<div class="two"><label class="f"><span>Book categories (one per line)</span><textarea class="in" name="bookCats">' + esc(s.bookCats) + '</textarea></label>' +
-    '<label class="f"><span>Payment types (one per line)</span><textarea class="in" name="payTypes">' + esc(s.payTypes) + '</textarea></label></div>' +
-    '<label class="f"><span>Kinds of expense (one per line)</span><textarea class="in" name="expenseCats">' + esc(s.expenseCats) + '</textarea></label>' +
+    '<div class="two"><label class="f"><span>Payment types (one per line)</span><textarea class="in" name="payTypes">' + esc(s.payTypes) + '</textarea></label>' +
+    '<label class="f"><span>Kinds of expense (one per line)</span><textarea class="in" name="expenseCats">' + esc(s.expenseCats) + '</textarea></label></div>' +
     '<button class="btn gold" type="submit">Save settings</button></form>' +
     '<p style="color:var(--muted);font-size:13px;margin:12px 0 0">The two header pictures are files in the GitHub repository (public folder), named in config.js.</p>';
   let g;
@@ -775,9 +762,8 @@ function stockModal(kind, placeId){
     const st = f ? (D.stock[f] || {}) : null;
     const bs = booksSorted(S.books.filter(b => f ? (st[b.id] || 0) > 0 : b.active !== 'no'));
     if (!bs.length) return '<div class="empty">' + (f ? 'No books in stock at ' + esc(placeName(f)) + '.' : 'No books yet. Add them on the Books page first.') + '</div>';
-    let cat = null, h = '';
+    let h = '';
     bs.forEach(b => {
-      if (b.cat !== cat) { cat = b.cat; h += '<div class="grp">' + esc(cat || 'No category') + '</div>'; }
       h += '<div class="qtyrow"><div class="nm"><b>' + esc(b.title) + '</b>' + (b.lang ? ' <small>' + esc(b.lang) + '</small>' : '') + (f ? '<br><small>' + st[b.id] + ' here</small>' : '') + '</div>' +
         (f ? '<button type="button" class="btn sm" data-all="' + b.id + '" data-n="' + st[b.id] + '">All</button>' : '') + stepper('q_' + b.id, 0, f ? st[b.id] : undefined) + '</div>';
     });
@@ -823,26 +809,24 @@ function bookModal(id){
   const langs = [...new Set(S.books.map(x => x.lang).filter(Boolean))].sort();
   modal(b ? 'Edit Book' : '＋ Add a Book', '<label class="f"><span>Title</span><input class="in" name="title" maxlength="120" autofocus value="' + esc(b ? b.title : '') + '"></label>' +
     '<div class="two"><label class="f"><span>Language</span><input class="in" name="lang" list="langList" maxlength="40" value="' + esc(b ? b.lang : 'English') + '"><datalist id="langList">' + langs.map(l => '<option value="' + esc(l) + '">').join('') + '</datalist></label>' +
-    '<label class="f"><span>Category</span><select class="in" name="cat">' + D.cats.map(c => '<option' + (b && b.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></label></div>' +
-    '<label class="f"><span>Price (₹)</span><input class="in" name="price" type="number" inputmode="decimal" min="0" step="any" value="' + (b ? b.price : '') + '"></label>' +
+    '<label class="f"><span>Price (₹)</span><input class="in" name="price" type="number" inputmode="decimal" min="0" step="any" value="' + (b ? b.price : '') + '"></label></div>' +
     (b ? '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="hide"' + (b.active === 'no' ? ' checked' : '') + '> Hide this book (it stays in past sales)</label>' : ''),
     { ok: b ? 'Save' : 'Add book', onOk: async form => {
       if (val(form, 'price') === '') throw new Error('Please type the price.');
-      await call('saveBook', { book: { id: id || '', title: val(form, 'title'), lang: val(form, 'lang'), cat: val(form, 'cat'), price: val(form, 'price'), active: b ? !form.elements.hide.checked : true } });
+      await call('saveBook', { book: { id: id || '', title: val(form, 'title'), lang: val(form, 'lang'), price: val(form, 'price'), active: b ? !form.elements.hide.checked : true } });
       return b ? 'Saved' : 'Book added';
     } });
 }
 function booksPasteModal(){
   modal('＋ Add Several Books', '<p style="margin-top:0">One book per line: <b>Title, Language, Price</b>. You can also paste straight from a spreadsheet (three columns).</p>' +
-    '<label class="f"><span>Books</span><textarea class="in" name="list" style="min-height:160px" placeholder="Bhagavad Gita, English, 350&#10;Bhagavad Gita, Hindi, 300" autofocus></textarea></label>' +
-    '<label class="f"><span>Category for all of them</span><select class="in" name="cat">' + D.cats.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></label>',
+    '<label class="f"><span>Books</span><textarea class="in" name="list" style="min-height:160px" placeholder="Bhagavad Gita, English, 350&#10;Bhagavad Gita, Hindi, 300" autofocus></textarea></label>',
     { ok: 'Add books', onOk: async form => {
       const rows = val(form, 'list').split('\n').map(l => l.split(/\t|,/).map(x => x.trim())).filter(r => r[0]);
       if (!rows.length) throw new Error('Please paste at least one book.');
       const bad = rows.find(r => r.length < 3 || isNaN(Number(String(r[r.length - 1]).replace(/[₹,\s]/g, ''))));
       if (bad) throw new Error('This line needs a title, language and price: ' + bad.join(', '));
       let n = 0;
-      for (const r of rows) { const price = r.pop(), lang = r.pop(); await call('saveBook', { book: { title: r.join(', '), lang, cat: val(form, 'cat'), price } }); n++; }
+      for (const r of rows) { const price = r.pop(), lang = r.pop(); await call('saveBook', { book: { title: r.join(', '), lang, price } }); n++; }
       return 'Added ' + n + (n === 1 ? ' book' : ' books');
     } });
 }
@@ -934,7 +918,7 @@ document.addEventListener('submit', async e => {
   if (e.target.id !== 'setForm') return;
   e.preventDefault();
   const f = e.target, o = {};
-  ['appName', 'subtitle', 'bookCats', 'payTypes', 'expenseCats'].forEach(k => o[k] = f.elements[k].value);
+  ['appName', 'subtitle', 'payTypes', 'expenseCats'].forEach(k => o[k] = f.elements[k].value);
   if (!o.appName.trim()) return toast('Please give the app a name.', true);
   try { await call('saveSettings', { settings: o }); toast('Settings saved'); } catch (x) { toast(x.message, true); }
 });

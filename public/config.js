@@ -10,8 +10,8 @@ window.APP_CONFIG = {
 
   // The two pictures in the header. Put your own pictures in the
   // public folder of the GitHub repository and write their file names here (for example 'guru.jpg').
-  LEFT_PICTURE:  'picture-left.svg',
-  RIGHT_PICTURE: 'picture-right.svg',
+  LEFT_PICTURE:  'Srila_Prabhupada.jpeg',
+  RIGHT_PICTURE: 'Giriraja_Swami.jpeg',
 
   // How often (in seconds) each device checks for other people's changes.
   REFRESH_SECONDS: 20
