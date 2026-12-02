@@ -1,13 +1,9 @@
-# Cloudflare's settings for Book Sales. The name below becomes the app's
-# address: https://book-sales.<your-subdomain>.workers.dev
+# Cloudflare's settings for Book Sales: the server and its records.
+# (The screens themselves are on GitHub Pages.) The name below becomes the
+# server's address: https://book-sales.<your-subdomain>.workers.dev
 name = "book-sales"
 main = "server/worker.js"
 compatibility_date = "2025-06-01"
-
-# The web page
-[assets]
-directory = "./public"
-binding = "ASSETS"
 
 # The records (a SQLite database inside one Durable Object; free plan)
 [[durable_objects.bindings]]

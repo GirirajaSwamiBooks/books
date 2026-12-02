@@ -4,9 +4,9 @@ The app is three small parts. Each is one file you can read top to bottom.
 
 | Part | File | What it does |
 |---|---|---|
-| Web page | `public/index.html` | Every screen, button and pop-up. Plain HTML, CSS and JavaScript; no build step. |
+| Web page | `public/index.html`, `public/config.js` | Every screen, button and pop-up (on GitHub Pages). Plain HTML, CSS and JavaScript; no build step. `config.js` names the server. |
 | Rules + records | `server/app.js` | Every action the app can do (`ACTIONS`), checks, and the records (`TABS`). |
-| Cloudflare glue | `server/worker.js`, `server/store.js`, `wrangler.toml` | Serves the page, checks Google sign-ins (`server/auth.js`), sends `/api` requests to the database. Rarely needs changing. |
+| Cloudflare glue | `server/worker.js`, `server/store.js`, `wrangler.toml` | The server on Cloudflare: checks Google sign-ins (`server/auth.js`), sends `/api` requests to the database. Rarely needs changing. |
 | Google copy | `google/Code.gs` + `sheetTables_()` in `server/app.js` | The spreadsheet tabs. |
 
 ## Adding a feature (the usual pattern)
@@ -26,14 +26,15 @@ The app is three small parts. Each is one file you can read top to bottom.
 5. **In the spreadsheet too?** Add a table to `sheetTables_()` in `server/app.js`.
    `google/Code.gs` draws whatever it is given, so it never needs to change.
 6. **Test**: add a few lines to `test/server.js` (and `test/browser.js` for screens). Run `npm test`.
-7. **Commit to main**: GitHub Actions runs the tests and puts it live on Cloudflare.
+7. **Commit to main**: GitHub Actions runs the tests and puts the screens on GitHub Pages and the server on Cloudflare.
 
 ## Running it on your own computer
 
 ```
 npm install
-npx wrangler dev          # the real app at http://127.0.0.1:8787, with its own empty database
-                          # (add http://127.0.0.1:8787 to the Google client's JavaScript origins to sign in)
+npx wrangler dev          # the real server at http://127.0.0.1:8787, with its own empty database
+npx serve public          # the screens; point public/config.js at http://127.0.0.1:8787/api while testing
+                          # (and add the screens' address to the Google client's JavaScript origins)
 npm test                  # rules, spreadsheet copy, and every screen on phone and computer sizes
 ```
 

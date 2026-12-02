@@ -1,6 +1,7 @@
-/* Book Sales on Cloudflare.
-   - The web page (public/) is served as it is.
-   - The page (and Google's spreadsheet script) send requests to /api.
+/* Book Sales on Cloudflare: the server and its records.
+   - The screens (public/) are on GitHub Pages; they, and Google's
+     spreadsheet script, send their requests here, to /api.
+   - Google sign-ins are checked here (auth.js) before anything else.
    - Every request goes to ONE Durable Object ("Records"), which answers them
      one at a time, so two phones saving together can never clash. */
 import { DurableObject } from 'cloudflare:workers';
@@ -42,6 +43,6 @@ export default {
       const r = await records.fetch('https://records/api', { method: 'POST', body: JSON.stringify(body) });
       return new Response(r.body, { headers: Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, CORS) });
     }
-    return env.ASSETS.fetch(request);
+    return new Response('The Book Sales server is running. The app itself is on GitHub Pages.', { headers: CORS });
   }
 };

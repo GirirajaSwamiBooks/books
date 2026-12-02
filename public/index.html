@@ -272,7 +272,7 @@ textarea.in{min-height:90px;resize:vertical}
 'use strict';
 /* =========================================================
    Book Sales — the web page. Talks to the Google Apps Script
-   Cloudflare server (/api). Everything is in rupees (₹).
+   Cloudflare server named in config.js. Everything is in rupees (₹).
    ========================================================= */
 const CFG = window.APP_CONFIG || {};
 const API = String(CFG.SERVER_URL || '/api');
@@ -666,7 +666,7 @@ function pgSettings(){
   let g;
   if (!SHEET) g = '<div class="empty">Loading…</div>';
   else g = '<p style="margin-top:0">A Google spreadsheet can keep a copy of every record, updated every minute. To connect one, paste these two lines into its script (see the setup guide):</p>' +
-    '<label class="f"><span>App address</span><input class="in" readonly value="' + esc(location.origin) + '" onclick="this.select()"></label>' +
+    '<label class="f"><span>App address (the Cloudflare server)</span><input class="in" readonly value="' + esc(API.replace(/\/api\/?$/, '')) + '" onclick="this.select()"></label>' +
     '<label class="f"><span>Link code</span><input class="in" readonly value="' + esc(SHEET.linkCode) + '" onclick="this.select()"></label>' +
     (SHEET.sheetUrl ? '<p>✅ Connected' + (SHEET.sheetSeen ? ' · last checked ' + fmtWhen(SHEET.sheetSeen) : '') + ' · <a href="' + esc(SHEET.sheetUrl) + '" target="_blank" rel="noopener">Open the spreadsheet</a></p>' : '<p style="color:var(--muted)">Not connected yet.</p>') +
     '<button class="btn sm" data-act="newLinkCode">Make a new link code</button> <span style="color:var(--muted);font-size:13px">(the old code stops working)</span>';
@@ -953,6 +953,7 @@ function signedOut(){ TOKEN = null; store.del('bs_token'); S = null; $('#app').h
 async function showSignIn(){
   $('#signin').hidden = false;
   const body = $('#siBody'), lead = $('#siLead');
+  if (!/^https?:\/\//.test(API) || /PASTE_/.test(API)) { lead.textContent = 'This app isn\u2019t connected to its server yet.'; body.innerHTML = '<p>Put the Cloudflare address in <b>public/config.js</b> (SERVER_URL), as the setup guide explains. A minute after saving it, reload this page.</p>'; return; }
   body.innerHTML = '<p class="empty" style="text-align:center">Connecting…</p>';
   let hello;
   try { hello = await call('hello', {}, true); }
@@ -1004,7 +1005,7 @@ setInterval(async () => {
 }, Math.max(10, Number(CFG.REFRESH_SECONDS) || 30) * 1000);
 
 pictures();
-if (TOKEN) start(); else showSignIn();
+if (TOKEN && !/PASTE_/.test(API)) start(); else showSignIn();
 </script>
 </body>
 </html>

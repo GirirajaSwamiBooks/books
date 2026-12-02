@@ -3,7 +3,7 @@ import { createRequire } from 'module';
 import fs from 'fs'; import path from 'path'; import os from 'os'; import { fileURLToPath } from 'url';
 import { db as makeDb, googleToken } from './testdb.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public'), API = 'http://app.test/api';
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public'), API = 'http://server.test/api';
 const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   const g = makeDb(), t = [], errors = [];
@@ -19,15 +19,22 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     const FAKE_GSI = `window.google = { accounts: { id: { initialize(o){ window.__gsi = o; }, disableAutoSelect(){},
       renderButton(el){ el.innerHTML = '<button id="fakeGsi" style="padding:10px 22px;border-radius:20px;background:#1a73e8;color:#fff;border:0;font-weight:600">Sign in with Google</button>';
         el.querySelector('button').onclick = () => window.__gsi.callback({ credential: window.__TOKEN }); } } } };`;
-    if (REAL) await page.route(/accounts\.google\.com\/gsi/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: FAKE_GSI }));
-    if (!REAL) await page.route('**/*', async route => {
+    // The screens come from public/ (as GitHub Pages serves them); the server is either
+    // the rules in this process, or the real Cloudflare runtime (REAL=http://127.0.0.1:8787).
+    const api = REAL ? REAL.replace(/\/$/, '') + '/api' : API;
+    await page.route('**/*', async route => {
       const u = route.request().url();
       if (/accounts\.google\.com\/gsi/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: FAKE_GSI });
-      if (u.startsWith(API)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(await g.askAsync(route.request().postData() || '{}')) });
+      // (Chrome won't let a page reach a server on this computer directly, so the test passes the request on.)
+      if (REAL && u.startsWith(api)) { const r = await fetch(api, { method: 'POST', body: route.request().postData() || '{}' });
+        if (r.headers.get('access-control-allow-origin') !== '*') errors.push('the server did not allow other sites (CORS)');
+        return route.fulfill({ status: r.status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: await r.text() }); }
+      if (!REAL && u.startsWith(API)) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(await g.askAsync(route.request().postData() || '{}')) });
       if (u.startsWith('http://app.test/')) {
         const rel = new URL(u).pathname.slice(1) || 'index.html';
         const f = path.join(ROOT, rel);
-        if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript' });
+        if (rel === 'config.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('PASTE_YOUR_CLOUDFLARE_ADDRESS_HERE/api', api) });
+        if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : rel.endsWith('.png') ? 'image/png' : 'text/javascript' });
         return route.fulfill({ status: 404, body: '' });
       }
       return route.fulfill({ status: 204, body: '' });
@@ -40,7 +47,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
   try {
     // First visit on a phone: create the first login, set everything up through the screens.
     let pg = await open(390, true);
-    await pg.goto((process.env.REAL || 'http://app.test') + '/index.html'); await wait(500);
+    await pg.goto('http://app.test/index.html'); await wait(500);
     ok('first visit offers to set up the app with Google', await pg.isVisible('text=Sign in with Google to set up the app'));
     await shot(pg, 'p-first-login');
     await pg.click('#fakeGsi'); await wait(600);
@@ -112,13 +119,13 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     // Computer
     // Someone not on the list
     pg = await open(1280, false, 'stranger@gmail.com', 'Stranger');
-    await pg.goto((process.env.REAL || 'http://app.test') + '/index.html'); await wait(500);
+    await pg.goto('http://app.test/index.html'); await wait(500);
     await pg.click('#fakeGsi'); await wait(500);
     ok('someone not on the list is told to ask to be added', await pg.isVisible('text=isn\u2019t on the list'));
     await shot(pg, 'c-not-listed');
     await pg.context().close();
     pg = await open(1280, false);
-    await pg.goto((process.env.REAL || 'http://app.test') + '/index.html'); await wait(500);
+    await pg.goto('http://app.test/index.html'); await wait(500);
     await shot(pg, 'c-signin');
     await pg.click('#fakeGsi'); await wait(700);
     ok('computer signs in', await pg.evaluate(() => !!S));
