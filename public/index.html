@@ -130,6 +130,14 @@ main{padding:16px 18px 60px;max-width:1500px}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
 .toolbar input,.toolbar select{min-width:0}
 .more{margin-top:8px}
+/* Activity Log */
+.lhint{margin:0 0 10px;color:var(--muted);font-size:13.5px}
+.logrow .ltime{flex:none;width:44px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.logrow .main{flex:1 1 180px}
+.logrow.undone .lwhat,.lpart.undone span:first-child{color:var(--muted)}
+.ltog{border:0;background:none;padding:4px 0 0;font:inherit;font-size:13px;color:var(--green);cursor:pointer}
+.lparts{display:flex;flex-direction:column;gap:5px;margin-top:5px}
+.lpart{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;border-top:1px dashed var(--line2);padding-top:5px}
 
 table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .tbl th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
@@ -200,10 +208,11 @@ textarea.in{min-height:90px;resize:vertical}
   body.nav-open #nav{transform:none}
   body.nav-open #navShade{display:block;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:29}
   #wrap{margin-left:0}
-  #menuBtn{display:inline-flex;position:absolute;left:10px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:var(--ink);font-size:22px;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
-  #hdr{position:relative;grid-template-columns:52px 1fr 52px;padding:10px 10px 10px;gap:8px}
+  /* Phones: both pictures stay in the top row; the ☰ and the status share a row underneath (as in the main app). */
+  #menuBtn{display:inline-flex;position:absolute;left:10px;bottom:8px;width:40px;height:40px;border-radius:50%;border:0;background:#fff;color:var(--ink);font-size:22px;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
+  #hdr{position:relative;grid-template-columns:52px 1fr 52px;padding:10px 10px 56px;gap:8px}
+  #hdr .bar{position:absolute;left:60px;right:60px;bottom:16px;margin:0}
   #hdr .pic{width:50px;height:58px;border-radius:10px}
-  #hdr .pic.l{visibility:hidden}
   #hdr h1{font-size:22px}
   #hdr .where{font-size:11px}
   main{padding:12px 12px 60px}
@@ -282,7 +291,7 @@ const store = {
 let TOKEN = store.get('bs_token');
 let S = null;          // everything from the server
 let D = {};            // worked out from S
-let LOG = null;
+let LOG = null, LOGSTALE = false, LOGQ = '', LOGN = 50; const LOGOPEN = new Set();
 let SHEET = null;      // the Google spreadsheet link (Settings)
 
 /* ---------- small helpers ---------- */
@@ -322,7 +331,7 @@ async function call(action, data, quiet){
     if (!quiet) { busy--; if (!busy) setStatus('', 'Up to date · ' + nowHM()); }
   }
 }
-function take(st){ S = st; derive(); render(); }
+function take(st){ S = st; LOGSTALE = true; derive(); render(); }
 
 /* ---------- working things out ---------- */
 function derive(){
@@ -401,7 +410,7 @@ function render(){
   const pages = { home: pgHome, region: pgPlace, event: pgPlace, books: pgBooks, expenses: pgExpenses, people: pgPeople, log: pgLog, settings: pgSettings };
   m.innerHTML = (pages[r.page] || pgHome)(place);
   window.scrollTo(0, keep);
-  if (r.page === 'log' && !LOG) loadLog();
+  if (r.page === 'log' && (!LOG || LOGSTALE)) loadLog();
   if (r.page === "settings" && !SHEET) loadSheet();
 }
 
@@ -629,13 +638,51 @@ function pgPeople(){
 }
 
 /* ---------- Activity Log ---------- */
-async function loadLog(){ try { const j = await call('log', {}, true); LOG = j.log; if (route().page === 'log') render(); } catch (e) { toast(e.message, true); } }
+async function loadLog(){
+  LOGSTALE = false;
+  try { const j = await call('log', {}, true); LOG = j.log; if (route().page === 'log') drawLog(); } catch (e) { toast(e.message, true); }
+}
+/* Everything done in the app, newest first, by day. Delete undoes an entry
+   (a stock change of several books can also be undone one line at a time). */
 function pgLog(){
-  let body;
-  if (!LOG) body = '<div class="empty">Loading…</div>';
-  else if (!LOG.length) body = '<div class="empty">Nothing yet.</div>';
-  else body = '<div class="rows">' + LOG.map(l => '<div class="row"><div class="main">' + esc(l.what) + '<div class="sm">' + fmtWhen(l.when) + ' · ' + esc(l.by) + '</div></div></div>').join('') + '</div>';
+  const body = '<p class="lhint">Everything done in the app is listed here. <b>Delete</b> undoes it, so please use it with care.</p>' +
+    '<input class="in" type="search" id="logQ" placeholder="Search: a title, a place, a name" value="' + esc(LOGQ) + '" style="margin-bottom:6px">' +
+    '<div id="logList">' + logList() + '</div>';
   return crumbs(null) + '<div class="grid">' + panel('Activity Log', body, { full: true, tools: '<button class="btn sm" data-act="reloadLog">↻ Refresh</button>' }) + '</div>';
+}
+function drawLog(){ const el = $('#logList'); if (el) el.innerHTML = logList(); }
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function logDay(w){
+  const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(w || ''); if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3]));
+  return DAYS[d.getUTCDay()] + ', ' + (+m[3]) + ' ' + MONTHS_LONG[m[2] - 1] + (String(new Date().getFullYear()) === m[1] ? '' : ' ' + m[1]);
+}
+const fold = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function logList(){
+  if (!LOG) return '<div class="empty">Loading…</div>';
+  const q = fold(LOGQ.trim());
+  const all = q ? LOG.filter(l => fold(l.what + ' ' + l.by + ' ' + logDay(l.when)).includes(q)) : LOG;
+  if (!all.length) return '<div class="empty">' + (q ? 'Nothing matches that search.' : 'Nothing yet.') + '</div>';
+  const shown = all.slice(0, LOGN);
+  let h = '', day = null;
+  shown.forEach(l => {
+    const d = logDay(l.when);
+    if (d !== day) { h += (day !== null ? '</div>' : '') + '<div class="grp">' + esc(d) + '</div><div class="rows">'; day = d; }
+    const parts = l.parts || [], left = parts.filter(p => !p.undone).length, open = LOGOPEN.has(l.id);
+    const state = l.undone ? '<span class="tag closed">Undone' + (l.undoneBy ? ' by ' + esc(l.undoneBy) : '') + '</span>'
+      : left < parts.length ? '<span class="tag closed">Partly undone</span>' : '';
+    h += '<div class="row logrow' + (l.undone ? ' undone' : '') + '"><div class="ltime">' + esc(String(l.when).slice(11, 16)) + '</div>' +
+      '<div class="main"><div class="lwhat">' + esc(l.what) + '</div><div class="sm">' + esc(l.by) + (state ? ' · ' + state : '') + '</div>' +
+      (parts.length ? '<button type="button" class="ltog" data-act="logTog" data-id="' + l.id + '">' + (open ? '▾' : '▸') + ' ' + parts.length + ' books</button>' +
+        (open ? '<div class="lparts">' + parts.map(p => '<div class="lpart' + (p.undone || l.undone ? ' undone' : '') + '"><span>' + esc(p.text) + '</span>' +
+          (p.undone || l.undone ? '<span class="tag closed">Undone</span>' : l.can && left > 1 ? '<button type="button" class="btn red sm" data-act="logDelPart" data-id="' + l.id + '" data-part="' + p.id + '">Delete</button>' : '') +
+          '</div>').join('') + '</div>' : '') : '') +
+      '</div>' + (l.can ? '<button type="button" class="btn red sm" data-act="logDel" data-id="' + l.id + '">' + (left > 1 ? 'Delete all' : 'Delete') + '</button>' : '') + '</div>';
+  });
+  h += '</div>';
+  if (all.length > shown.length) h += '<div class="more"><button type="button" class="btn sm" data-act="logMore">Show older (' + (all.length - shown.length) + ' more)</button></div>';
+  return h;
 }
 
 /* ---------- Settings ---------- */
@@ -809,7 +856,8 @@ function bookModal(id){
   modal(b ? 'Edit Book' : '＋ Add a Book', '<label class="f"><span>Title</span><input class="in" name="title" maxlength="120" autofocus value="' + esc(b ? b.title : '') + '"></label>' +
     '<div class="two"><label class="f"><span>Language</span><input class="in" name="lang" list="langList" maxlength="40" value="' + esc(b ? b.lang : 'English') + '"><datalist id="langList">' + langs.map(l => '<option value="' + esc(l) + '">').join('') + '</datalist></label>' +
     '<label class="f"><span>Price (₹)</span><input class="in" name="price" type="number" inputmode="decimal" min="0" step="any" value="' + (b ? b.price : '') + '"></label></div>' +
-    (b ? '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="hide"' + (b.active === 'no' ? ' checked' : '') + '> Hide this book (it stays in past sales)</label>' : ''),
+    (b ? '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="hide"' + (b.active === 'no' ? ' checked' : '') + '> Hide this book (it stays in past sales)</label>' +
+      '<div style="margin-top:12px"><button type="button" class="btn red sm" data-act="deleteBook" data-id="' + b.id + '">Delete this book</button></div>' : ''),
     { ok: b ? 'Save' : 'Add book', onOk: async form => {
       if (val(form, 'price') === '') throw new Error('Please type the price.');
       await call('saveBook', { book: { id: id || '', title: val(form, 'title'), lang: val(form, 'lang'), price: val(form, 'price'), active: b ? !form.elements.hide.checked : true } });
@@ -908,7 +956,23 @@ document.addEventListener('click', async e => {
       case 'editBook': return bookModal(id);
       case 'addPerson': return personModal();
       case 'removePerson': { const p = S.people.find(x => x.login === id); if (!await sure('Remove ' + esc(p.name) + '?', 'They won\u2019t be able to sign in any more. Everything they recorded stays.', 'Remove')) return; await call('removePerson', { login: id }); return toast('Removed'); }
-      case 'reloadLog': LOG = null; render(); return;
+      case 'reloadLog': LOGSTALE = true; render(); return;
+      case 'logTog': LOGOPEN.has(id) ? LOGOPEN.delete(id) : LOGOPEN.add(id); return drawLog();
+      case 'logMore': LOGN += 50; return drawLog();
+      case 'logDel': case 'logDelPart': {
+        const l = LOG.find(x => x.id === id), part = a === 'logDelPart' ? (l.parts || []).find(x => x.id === b.dataset.part) : null;
+        if (!await sure(part ? 'Delete this line?' : 'Delete this?', 'This undoes it:<br><b>' + esc(part ? part.text + ' (' + l.what + ')' : l.what) + '</b>', 'Delete')) return;
+        if (part) LOGOPEN.add(id);
+        await call('undoLog', { id, part: part ? part.id : '' });
+        return toast('Undone');
+      }
+      case 'deleteBook': {
+        const bk = D.books[id];
+        if (!await sure('Delete ' + esc(bk.title) + '?', 'The book is taken out of the list, with any stock entered for it. A book that has been sold can\u2019t be deleted (hide it instead). The Activity Log can bring it back.', 'Delete')) return;
+        await call('deleteBook', { id });
+        $$('.ov .x').forEach(x => x.click());
+        return toast('Book deleted');
+      }
       case 'newLinkCode': if (!await sure('Make a new link code?', 'The spreadsheet stops updating until its script has the new code.', 'Make new code')) return; { const j = await call('newLinkCode', {}); SHEET = Object.assign({}, SHEET, { linkCode: j.linkCode }); render(); return toast('New link code made'); }
     }
   } catch (x) { toast(x.message, true); }
@@ -921,6 +985,7 @@ document.addEventListener('submit', async e => {
   if (!o.appName.trim()) return toast('Please give the app a name.', true);
   try { await call('saveSettings', { settings: o }); toast('Settings saved'); } catch (x) { toast(x.message, true); }
 });
+document.addEventListener('input', e => { if (e.target.id === 'logQ') { LOGQ = e.target.value; LOGN = 50; drawLog(); } });
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.xf; if (!k) return; XF[k] = e.target.value; clearTimeout(XF.t);
   XF.t = setTimeout(() => { const pos = e.target.selectionStart; render(); const n = $('[data-xf="' + k + '"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } }, k === 'q' ? 300 : 0); });
 $('#menuBtn').onclick = () => document.body.classList.toggle('nav-open');
@@ -982,7 +1047,7 @@ setInterval(async () => {
   if (!S || busy || document.hidden) return;
   try {
     const j = await call('ver', {}, true);
-    if (j.ver !== S.ver) { await call('state', {}, true); LOG = null; }
+    if (j.ver !== S.ver) await call('state', {}, true);
     setStatus('', 'Up to date · ' + nowHM());
   } catch (e) { setStatus('bad', 'Offline · retrying'); }
 }, Math.max(10, Number(CFG.REFRESH_SECONDS) || 30) * 1000);

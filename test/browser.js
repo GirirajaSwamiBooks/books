@@ -109,6 +109,18 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => location.hash = '#/expenses'); await wait(300);
     ok('390px: expenses fit', await fits(pg));
     await shot(pg, 'p-expenses');
+    ok('phone header shows both pictures', await pg.evaluate(() => [...document.querySelectorAll('#hdr .pic')].every(i => getComputedStyle(i).visibility === 'visible' && i.getBoundingClientRect().width > 40)));
+    // Activity Log on a phone: days, lines of a stock change, deleting one line
+    await pg.evaluate(() => location.hash = '#/log'); await wait(600);
+    ok('log: grouped by day', await pg.evaluate(() => /^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, \d+ \w+/.test(document.querySelector('#logList .grp').textContent)));
+    await pg.click('.logrow:has-text("books from South India to Chennai") .ltog'); await wait(100);
+    await shot(pg, 'p-log');
+    ok('390px: activity log fits', await fits(pg));
+    await pg.click('.lpart:has-text("Beyond Birth and Death") [data-act=logDelPart]'); await wait(200);
+    await pg.click('.modal .ok'); await wait(700);
+    ok('log: one line of a transfer deleted', await pg.evaluate(() => !S.moves.some(m => m.to === 'E1' && m.book === 'B5')));
+    ok('…lines show the language', await pg.isVisible('.lpart >> text=40 × Bhagavad Gita As It Is (English)'));
+    ok('…the entry says partly undone', await pg.isVisible('.logrow:has-text("books from South India to Chennai") >> text=Partly undone'));
     await pg.click('#menuBtn'); await wait(300);
     await pg.screenshot({ path: path.join(OUT, 'p-menu.png') });
     await pg.mouse.click(370, 500); await wait(200);
@@ -154,6 +166,28 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => location.hash = '#/log'); await wait(500);
     await shot(pg, 'c-log');
     ok('activity log lists the work', await pg.evaluate(() => document.querySelectorAll('#main .row').length > 10));
+    ok('1280px: activity log fits', await fits(pg));
+    await pg.fill('#logQ', 'stall'); await wait(150);
+    ok('log: search finds the expense', await pg.evaluate(() => document.querySelectorAll('#logList .logrow').length === 1));
+    await pg.click('#logList [data-act=logDel]'); await wait(200);
+    ok('log: delete asks first', await pg.isVisible('.modal >> text=Added an expense: Stall rent'));
+    await pg.click('.modal .ok'); await wait(800);
+    ok('log: the expense is gone', await pg.evaluate(() => S.expenses.length === 0));
+    ok('…its entry shows as undone, and the delete is in the log', await pg.isVisible('.logrow.undone:has-text("Added an expense: Stall rent")') && await pg.isVisible('.logrow:has-text("Deleted an expense: Stall rent")'));
+    await shot(pg, 'c-log-search');
+    await pg.click('.logrow:has-text("Deleted an expense") [data-act=logDel]'); await wait(200); await pg.click('.modal .ok'); await wait(800);
+    ok('log: …and it can be brought back', await pg.evaluate(() => S.expenses.length === 1));
+    await pg.fill('#logQ', ''); await wait(100);
+    // deleting a book where it lives
+    await pg.evaluate(() => location.hash = '#/books'); await wait(200);
+    await pg.click('.row:has-text("Coming Back") [data-act=editBook]'); await wait(200);
+    await pg.click('.modal [data-act=deleteBook]'); await wait(200);
+    await pg.click('.modal:has-text("Delete Coming Back") .ok'); await wait(800);
+    ok('a book can be deleted from its Edit window', await pg.evaluate(() => !S.books.some(b => b.title === 'Coming Back') && !document.querySelector('.ov')));
+    await pg.click('.row:has-text("Science of Self Realization") [data-act=editBook]'); await wait(200);
+    await pg.click('.modal [data-act=deleteBook]'); await wait(200); await pg.click('.modal:has-text("Delete Science") .ok'); await wait(800);
+    ok('…but not one that has been sold', await pg.evaluate(() => S.books.some(b => b.id === 'B3')) && await pg.isVisible('#toast.bad >> text=has sales recorded'));
+    await pg.evaluate(() => document.querySelectorAll('.ov .x').forEach(x => x.click())); await wait(200);
     await pg.evaluate(() => location.hash = '#/settings'); await wait(200);
     await pg.fill('[name=appName]', 'Krishna Book Seva'); await pg.click('text=Save settings'); await wait(300);
     ok('app name changes the header', await pg.evaluate(() => document.querySelector('#hTitle').textContent === 'Krishna Book Seva'));

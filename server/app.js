@@ -17,7 +17,7 @@ var SESSION_DAYS = 60;                     // how long a sign-in lasts on a devi
 /* Each tab: [key used by the app, column heading in the Sheet] */
 export var TABS = {
   'People':      [['name','Name'],['login','Google account (email)'],['added','Added'],['active','Active']],
-  'Books':       [['id','Book ID'],['title','Title'],['lang','Language'],['price','Price (₹)'],['active','Active'],['added','Added']],
+  'Books':       [['id','Book ID'],['title','Title'],['lang','Language'],['price','Price (₹)'],['active','Active'],['added','Added'],['deleted','Deleted']],
   'Regions':     [['id','Region ID'],['name','Name'],['closed','Closed'],['added','Added']],
   'Events':      [['id','Event ID'],['region','Region ID'],['name','Name'],['start','Start'],['end','End'],['closed','Closed'],['added','Added']],
   'Stock Moves': [['id','Move ID'],['when','When'],['book','Book ID'],['title','Title'],['from','From ID'],['fromName','From'],
@@ -27,7 +27,8 @@ export var TABS = {
                   ['buyer','Buyer'],['note','Note'],['by','By'],['paidOn','Paid on'],['deleted','Deleted']],
   'Expenses':    [['id','Expense ID'],['date','Date'],['place','Place ID'],['placeName','Place'],['cat','Category'],['desc','Description'],
                   ['amount','Amount (₹)'],['paidBy','Paid by'],['note','Note'],['by','Recorded by'],['when','Recorded'],['deleted','Deleted']],
-  'Activity Log':[['when','When'],['by','By'],['what','What happened']],
+  'Activity Log':[['id','Entry ID'],['when','When'],['by','By'],['what','What happened'],['key','Record'],['undo','How to undo'],
+                  ['undone','Undone'],['undoneBy','Undone by'],['undoneAt','Undone at']],
   'Settings':    [['key','Setting'],['value','Value']]
 };
 
@@ -87,22 +88,48 @@ var ACTIONS = {
 
   state: function (r) { return { ok: true, state: state_(r.me) }; },
   log: function () {
-    var all = rows_('Activity Log');
-    return { ok: true, log: all.slice(-400).reverse().map(function (x) { return { when: x.when, by: x.by, what: x.what }; }) };
+    var all = rows_('Activity Log'), out = [];
+    var flips = lastFlips_();
+    for (var i = all.length - 1; i >= Math.max(0, all.length - 3000); i--) out.push(logView_(all[i], flips));
+    return { ok: true, log: out };
+  },
+  // Delete on an Activity Log entry: undoes what it did (or one line of a stock change).
+  undoLog: function (r) {
+    var e = find_('Activity Log', r.id);
+    if (!e) throw new Error('That entry is gone.');
+    var u = undoOf_(e), k = u && UNDO_[u.t];
+    if (!k) throw new Error('This entry can\u2019t be undone.');
+    if (r.part) {
+      if (u.t !== 'moves' || u.ids.indexOf(String(r.part)) < 0) throw new Error('That line is gone.');
+      undoMoves_([String(r.part)], r.me.name);
+      return;
+    }
+    if (k.kind !== 'edit') {
+      if (isDone_(e, u, k, lastFlips_())) throw new Error('This was already undone.');
+      k.run(u, r.me.name, e);
+      return;
+    }
+    // An edit is put back as it was, unless the same thing was changed again since.
+    if (e.undone === 'yes') throw new Error('This was already undone.');
+    var all = rows_('Activity Log'), later = null;
+    for (var i = all.length - 1; i >= 0 && all[i].id !== e.id && !later; i--) {
+      var xu = undoOf_(all[i]);
+      // (an undo of a later change doesn't count: it only took that change away)
+      if (all[i].key === e.key && all[i].undone !== 'yes' && xu && !xu.of && UNDO_[xu.t] && UNDO_[xu.t].kind === 'edit') later = all[i];
+    }
+    if (later) throw new Error('This was changed again later (' + later.what + '). Delete that change first.');
+    k.run(u, r.me.name, e);
+    e = find_('Activity Log', r.id);
+    e.undone = 'yes'; e.undoneBy = r.me.name; e.undoneAt = now_(); put_('Activity Log', e);
+    if (u.of) { var o = find_('Activity Log', u.of); if (o) { o.undone = ''; o.undoneBy = ''; o.undoneAt = ''; put_('Activity Log', o); } }
   },
 
   /* --- people --- */
   addPerson: function (r) {
     var p = newPerson_(r.name, r.email);
-    logIt_(r.me.name, 'Added ' + p.name + ' (' + p.login + ')');
+    logIt_(r.me.name, 'Added ' + p.name + ' (' + p.login + ')', 'P:' + p.login, { t: 'person-add', login: p.login });
   },
-  removePerson: function (r) {
-    var p = person_(norm_(r.login));
-    if (!p) throw new Error('No such login.');
-    if (p.login === r.me.login) throw new Error('You can’t remove your own login.');
-    p.active = 'no'; put_('People', p);
-    logIt_(r.me.name, 'Removed ' + p.name + ' (' + p.login + ')');
-  },
+  removePerson: function (r) { removePerson_(norm_(r.login), r.me); },
 
   /* --- the Google spreadsheet copy ---
      Google's script (google/Code.gs) asks for this every minute with the link
@@ -129,14 +156,14 @@ var ACTIONS = {
 
   /* --- settings --- */
   saveSettings: function (r) {
-    var have = rows_('Settings'), changed = [];
+    var have = rows_('Settings'), changed = [], before = {}, now = settings_();
     Object.keys(DEFAULT_SETTINGS).forEach(function (k) {
       if (r.settings[k] === undefined) return;
       var v = String(r.settings[k]).trim(), row = have.filter(function (x) { return x.key === k; })[0];
-      if (row) { if (String(row.value) !== v) { row.value = v; put_('Settings', row); changed.push(k); } }
-      else { add_('Settings', { key: k, value: v }); changed.push(k); }
+      if (row) { if (String(row.value) !== v) { before[k] = String(row.value); row.value = v; put_('Settings', row); changed.push(k); } }
+      else if (v !== now[k]) { before[k] = now[k]; add_('Settings', { key: k, value: v }); changed.push(k); }
     });
-    if (changed.length) logIt_(r.me.name, 'Changed settings: ' + changed.join(', '));
+    if (changed.length) logIt_(r.me.name, 'Changed settings: ' + changed.map(function (k) { return SETTING_NAMES[k] || k; }).join(', '), 'settings', { t: 'settings', before: before });
   },
 
   /* --- books --- */
@@ -146,21 +173,26 @@ var ACTIONS = {
     var price = num_(b.price);
     if (price < 0) throw new Error('The price can’t be below zero.');
     var row = b.id ? find_('Books', b.id) : null;
-    var clash = rows_('Books').filter(function (x) { return x.id !== b.id && x.active !== 'no' &&
+    if (b.id && (!row || row.deleted === 'yes')) throw new Error('That book has been deleted.');
+    var clash = rows_('Books').filter(function (x) { return x.id !== b.id && x.active !== 'no' && x.deleted !== 'yes' &&
       x.title.toLowerCase() === title.toLowerCase() && String(x.lang).toLowerCase() === String(b.lang || '').trim().toLowerCase(); })[0];
     if (clash) throw new Error('"' + title + '" in ' + (b.lang || 'that language') + ' is already in the list.');
     if (row) {
+      var before = pick_(row, BOOK_FIELDS), wasHidden = row.active === 'no';
       row.title = title; row.lang = clip_(b.lang, 40); row.price = price;
       if (b.active !== undefined) row.active = b.active ? 'yes' : 'no';
       put_('Books', row);
-      logIt_(r.me.name, 'Edited the book ' + title + ' (₹' + price + ')');
+      var hid = row.active === 'no';
+      logIt_(r.me.name, (hid !== wasHidden ? (hid ? 'Hid the book ' : 'Showed the book ') : 'Edited the book ') + title + (row.lang ? ' (' + row.lang + ')' : '') + ' at ₹' + price,
+        row.id, { t: 'book-edit', id: row.id, before: before });
       return { id: row.id };
     }
     var id = nextId_('Books', 'B');
     add_('Books', { id: id, title: title, lang: clip_(b.lang, 40), price: price, active: 'yes', added: now_() });
-    logIt_(r.me.name, 'Added the book ' + title + (b.lang ? ' (' + b.lang + ')' : '') + ' at ₹' + price);
+    logIt_(r.me.name, 'Added the book ' + title + (b.lang ? ' (' + b.lang + ')' : '') + ' at ₹' + price, id, { t: 'book-add', id: id });
     return { id: id };
   },
+  deleteBook: function (r) { deleteBook_(String(r.id || ''), r.me.name); },
 
   /* --- regions and events --- */
   saveRegion: function (r) {
@@ -168,15 +200,16 @@ var ACTIONS = {
     if (!name) throw new Error('Please give the region a name.');
     if (r.id) {
       var row = find_('Regions', r.id); if (!row) throw new Error('That region is gone.');
-      var was = row.name; row.name = name; if (r.closed !== undefined) row.closed = r.closed ? 'yes' : '';
+      var was = row.name, before = pick_(row, PLACE_FIELDS.Regions); row.name = name; if (r.closed !== undefined) row.closed = r.closed ? 'yes' : '';
       put_('Regions', row);
-      logIt_(r.me.name, r.closed !== undefined ? (r.closed ? 'Closed' : 'Reopened') + ' the region ' + name : 'Renamed the region ' + was + ' to ' + name);
+      logIt_(r.me.name, r.closed !== undefined ? (r.closed ? 'Closed' : 'Reopened') + ' the region ' + name : 'Renamed the region ' + was + ' to ' + name,
+        row.id, { t: 'place-edit', id: row.id, before: before });
       return { id: row.id };
     }
     if (rows_('Regions').some(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })) throw new Error('There is already a region called ' + name + '.');
     var id = nextId_('Regions', 'R');
     add_('Regions', { id: id, name: name, closed: '', added: now_() });
-    logIt_(r.me.name, 'Added the region ' + name);
+    logIt_(r.me.name, 'Added the region ' + name, id, { t: 'place-add', id: id });
     return { id: id };
   },
   saveEvent: function (r) {
@@ -186,28 +219,20 @@ var ACTIONS = {
     if (!reg) throw new Error('Please choose the region this event belongs to.');
     if (r.id) {
       var row = find_('Events', r.id); if (!row) throw new Error('That event is gone.');
+      var before = pick_(row, PLACE_FIELDS.Events);
       row.name = name; row.region = reg.id; row.start = cleanDate_(r.start); row.end = cleanDate_(r.end);
       if (r.closed !== undefined) row.closed = r.closed ? 'yes' : '';
       put_('Events', row);
-      logIt_(r.me.name, r.closed !== undefined ? (r.closed ? 'Closed' : 'Reopened') + ' the event ' + name : 'Edited the event ' + name);
+      logIt_(r.me.name, r.closed !== undefined ? (r.closed ? 'Closed' : 'Reopened') + ' the event ' + name : 'Edited the event ' + name,
+        row.id, { t: 'place-edit', id: row.id, before: before });
       return { id: row.id };
     }
     var id = nextId_('Events', 'E');
     add_('Events', { id: id, region: reg.id, name: name, start: cleanDate_(r.start), end: cleanDate_(r.end), closed: '', added: now_() });
-    logIt_(r.me.name, 'Added the event ' + name + ' in ' + reg.name);
+    logIt_(r.me.name, 'Added the event ' + name + ' in ' + reg.name, id, { t: 'place-add', id: id });
     return { id: id };
   },
-  deletePlace: function (r) {
-    var id = String(r.id || ''), tabName = id.charAt(0) === 'R' ? 'Regions' : 'Events', row = find_(tabName, id);
-    if (!row) throw new Error('That place is gone.');
-    var used = rows_('Stock Moves').some(function (m) { return m.deleted !== 'yes' && (m.from === id || m.to === id); }) ||
-      rows_('Sales').some(function (s) { return s.deleted !== 'yes' && s.place === id; }) ||
-      rows_('Expenses').some(function (x) { return x.deleted !== 'yes' && x.place === id; }) ||
-      (tabName === 'Regions' && rows_('Events').some(function (e) { return e.region === id; }));
-    if (used) throw new Error(row.name + ' already has books, sales, expenses or events, so it can’t be deleted. You can close it instead.');
-    del_(tabName, row._row);
-    logIt_(r.me.name, 'Deleted ' + (tabName === 'Regions' ? 'the region ' : 'the event ') + row.name);
-  },
+  deletePlace: function (r) { deletePlace_(String(r.id || ''), r.me.name); },
 
   /* --- stock --- */
   moveStock: function (r) {
@@ -228,8 +253,9 @@ var ACTIONS = {
         if ((have[i.book] || 0) < i.qty) throw new Error('Only ' + (have[i.book] || 0) + ' of ' + (books[i.book] || {}).title + ' at ' + places[from].name + '.');
       });
     }
-    var id = nextId_('Stock Moves', 'M', true), when = now_(), note = clip_(r.note, 200), total = 0;
+    var id = nextId_('Stock Moves', 'M', true), when = now_(), note = clip_(r.note, 200), total = 0, ids = [];
     items.forEach(function (i, n) {
+      ids.push(id + '-' + (n + 1));
       if (!books[i.book]) throw new Error('Unknown book.');
       total += i.qty;
       add_('Stock Moves', { id: id + '-' + (n + 1), when: when, book: i.book, title: books[i.book].title, from: from, fromName: from ? places[from].name : '',
@@ -238,21 +264,12 @@ var ACTIONS = {
     var words = kind === 'add' ? 'Added ' + total + ' books to ' + places[to].name
       : kind === 'remove' ? 'Took ' + total + ' books out of ' + places[from].name
       : 'Moved ' + total + ' books from ' + places[from].name + ' to ' + places[to].name;
-    logIt_(r.me.name, words + (note ? ' (' + note + ')' : ''));
+    logIt_(r.me.name, words + (note ? ' (' + note + ')' : ''), id, { t: 'moves', ids: ids });
     return { id: id };
   },
   undoMove: function (r) {
-    var id = String(r.id || ''), lines = rows_('Stock Moves').filter(function (m) { return m.id.split('-')[0] === id && m.deleted !== 'yes'; });
-    if (!lines.length) throw new Error('That stock change is gone.');
-    // Taking books back out of the place they went to must not leave it below zero.
-    var to = lines[0].to;
-    if (to) {
-      var have = stockAt_(to);
-      lines.forEach(function (m) { if ((have[m.book] || 0) < m.qty) throw new Error('Some of those books were already sold or moved on from ' + lines[0].toName + ', so this can’t be undone.'); });
-    }
-    lines.forEach(function (m) { m.deleted = 'yes'; put_('Stock Moves', m); });
-    logIt_(r.me.name, 'Undid a stock change: ' + lines.map(function (m) { return m.qty + ' × ' + m.title; }).join(', ') +
-      (lines[0].fromName ? ' from ' + lines[0].fromName : '') + (lines[0].toName ? ' to ' + lines[0].toName : ''));
+    var id = String(r.id || '');
+    undoMoves_(rows_('Stock Moves').filter(function (m) { return m.id.split('-')[0] === id && m.deleted !== 'yes'; }).map(function (m) { return m.id; }), r.me.name);
   },
 
   /* --- sales --- */
@@ -295,22 +312,18 @@ var ACTIONS = {
         by: old.length ? old[0].by : r.me.name, paidOn: paidOn, deleted: '' });
     });
     var what = lines.map(function (l) { return l.book === 'DONATION' ? 'a donation' : l.qty + ' × ' + books[l.book].title; }).join(', ');
-    logIt_(r.me.name, (old.length ? 'Edited a sale at ' : 'Sold at ') + place.name + ': ' + what + ' for ₹' + total + ' (' + pay + (status === 'pending' ? ', still to be paid by ' + r.buyer : '') + ')');
+    logIt_(r.me.name, (old.length ? 'Edited a sale at ' : 'Sold at ') + place.name + ': ' + what + ' for ₹' + total + ' (' + pay + (status === 'pending' ? ', still to be paid by ' + r.buyer : '') + ')',
+      id, old.length ? { t: 'sale-edit', id: id, before: old.map(saleSnap_) } : { t: 'sale-add', id: id });
     return { id: id };
   },
-  deleteSale: function (r) {
-    var lines = rows_('Sales').filter(function (s) { return s.id === r.id && s.deleted !== 'yes'; });
-    if (!lines.length) throw new Error('That sale is gone.');
-    lines.forEach(function (s) { s.deleted = 'yes'; put_('Sales', s); });
-    logIt_(r.me.name, 'Deleted a sale at ' + lines[0].placeName + ': ' + lines.map(function (s) { return s.book === 'DONATION' ? 'a donation' : s.qty + ' × ' + s.title; }).join(', ') +
-      ' (₹' + lines.reduce(function (t, s) { return t + num_(s.amount); }, 0) + ')');
-  },
+  deleteSale: function (r) { deleteSale_(String(r.id || ''), r.me.name); },
   markPaid: function (r) {
     var lines = rows_('Sales').filter(function (s) { return s.id === r.id && s.deleted !== 'yes'; });
     if (!lines.length) throw new Error('That sale is gone.');
-    var pay = clip_(r.pay, 40) || lines[0].pay;
+    var pay = clip_(r.pay, 40) || lines[0].pay, before = pick_(lines[0], PAID_FIELDS);
     lines.forEach(function (s) { s.status = 'paid'; s.pay = pay; s.paidOn = now_(); put_('Sales', s); });
-    logIt_(r.me.name, 'Marked as paid: ₹' + lines.reduce(function (t, s) { return t + num_(s.amount); }, 0) + ' from ' + (lines[0].buyer || 'a buyer') + ' at ' + lines[0].placeName + ' (' + pay + ')');
+    logIt_(r.me.name, 'Marked as paid: ₹' + lines.reduce(function (t, s) { return t + num_(s.amount); }, 0) + ' from ' + (lines[0].buyer || 'a buyer') + ' at ' + lines[0].placeName + ' (' + pay + ')',
+      lines[0].id, { t: 'paid', id: lines[0].id, before: before });
   },
 
   /* --- expenses --- */
@@ -325,20 +338,269 @@ var ACTIONS = {
     var place = x.place ? places[x.place] : null;
     if (x.place && !place) throw new Error('That place is gone.');
     var row = x.id ? find_('Expenses', x.id) : null;
+    if (x.id && (!row || row.deleted === 'yes')) throw new Error('That expense has been deleted.');
+    var before = row ? pick_(row, EXP_FIELDS) : null;
     var rec = row || { id: nextId_('Expenses', 'X'), by: r.me.name, when: now_(), deleted: '' };
     rec.date = date; rec.place = place ? place.id : ''; rec.placeName = place ? place.name : 'General';
     rec.cat = clip_(x.cat, 40) || 'Other'; rec.desc = desc; rec.amount = amount; rec.paidBy = clip_(x.paidBy, 80); rec.note = clip_(x.note, 300);
     if (row) put_('Expenses', rec); else add_('Expenses', rec);
-    logIt_(r.me.name, (row ? 'Edited an expense: ' : 'Added an expense: ') + desc + ', ₹' + amount + ' (' + rec.placeName + ')');
+    logIt_(r.me.name, (row ? 'Edited an expense: ' : 'Added an expense: ') + desc + ', ₹' + amount + ' (' + rec.placeName + ')',
+      rec.id, row ? { t: 'exp-edit', id: rec.id, before: before } : { t: 'exp-add', id: rec.id });
     return { id: rec.id };
   },
-  deleteExpense: function (r) {
-    var row = find_('Expenses', r.id);
-    if (!row || row.deleted === 'yes') throw new Error('That expense is gone.');
-    row.deleted = 'yes'; put_('Expenses', row);
-    logIt_(r.me.name, 'Deleted an expense: ' + row.desc + ', ₹' + row.amount + ' (' + row.placeName + ')');
-  }
+  deleteExpense: function (r) { deleteExpense_(String(r.id || ''), r.me.name); }
 };
+
+/* ---------------- deleting, and undoing from the Activity Log ----------------
+   Every entry in the Activity Log carries how to undo it ("undo"). Deleting
+   something writes its own entry, which can in turn bring it back. An entry
+   that added something shows as undone while that thing is gone (and the other
+   way round); an edit is marked undone when it is put back from the log. */
+
+var BOOK_FIELDS = ['title', 'lang', 'price', 'active'];
+var PLACE_FIELDS = { Regions: ['name', 'closed'], Events: ['name', 'region', 'start', 'end', 'closed'] };
+var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy', 'note'];
+var PAID_FIELDS = ['status', 'pay', 'paidOn'];
+var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'];
+var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense' };
+
+function pick_(row, keys) { var o = {}; keys.forEach(function (k) { o[k] = row[k]; }); return o; }
+function saleSnap_(s) { return pick_(s, SALE_FIELDS); }
+function live_(x) { return x && x.deleted !== 'yes'; }
+function one_(name, id) { return (byId_(name)[String(id || '')] || [])[0] || null; }
+function placeTab_(id) { return String(id).charAt(0) === 'R' ? 'Regions' : 'Events'; }
+function placeRow_(id) { return id ? one_(placeTab_(id), id) : null; }
+function saleLines_(id) { return (byId_('Sales')[id] || []).filter(live_); }
+function undoOf_(e) { if (!e.undo) return null; try { return JSON.parse(e.undo); } catch (x) { return null; } }
+function needPlace_(id, name) { if (id && !placeRow_(id)) throw new Error((name || 'That place') + ' has been deleted. Bring it back first (Activity Log).'); }
+function revertWords_(e, u) { var o = u.of ? find_('Activity Log', u.of) : null; return o ? 'Put back: ' + o.what : 'Undid: ' + e.what; }
+
+var UNDO_ = {
+  'person-add': { kind: 'add', done: function (u) { return !person_(u.login); }, run: function (u, by) { removePerson_(u.login, { name: by, login: '' }); } },
+  'person-del': { kind: 'del', done: function (u) { return !!person_(u.login); }, run: function (u, by) {
+    var p = rows_('People').filter(function (x) { return x.login === u.login; })[0];
+    if (!p) throw new Error('That person is gone.');
+    p.active = 'yes'; put_('People', p);
+    logIt_(by, 'Brought back ' + p.name + ' (' + p.login + ')', 'P:' + p.login, { t: 'person-add', login: p.login });
+  } },
+  'settings': { kind: 'edit', run: function (u, by, e) {
+    var have = rows_('Settings'), cur = settings_(), back = {};
+    Object.keys(u.before).forEach(function (k) {
+      back[k] = cur[k];
+      var row = have.filter(function (x) { return x.key === k; })[0];
+      if (row) { row.value = u.before[k]; put_('Settings', row); } else add_('Settings', { key: k, value: u.before[k] });
+    });
+    logIt_(by, revertWords_(e, u), 'settings', { t: 'settings', before: back, of: e.id });
+  } },
+  'book-add': { kind: 'add', done: function (u) { return !live_(one_('Books', u.id)); }, run: function (u, by) { deleteBook_(u.id, by); } },
+  'book-del': { kind: 'del', done: function (u) { return live_(one_('Books', u.id)); }, run: function (u, by) {
+    var b = one_('Books', u.id); if (!b) throw new Error('That book is gone.');
+    bookClash_(b);
+    var lines = (u.moves || []).map(function (id) { return one_('Stock Moves', id); }).filter(Boolean);
+    lines.forEach(function (m) { needPlace_(m.from, m.fromName); needPlace_(m.to, m.toName); });
+    lines.forEach(function (m) { m.deleted = ''; put_('Stock Moves', m); });
+    b.deleted = ''; put_('Books', b);
+    logIt_(by, 'Brought back the book ' + b.title + (b.lang ? ' (' + b.lang + ')' : '') + (lines.length ? ', with its stock' : ''), b.id, { t: 'book-add', id: b.id });
+  } },
+  'book-edit': { kind: 'edit', run: function (u, by, e) {
+    var b = one_('Books', u.id); if (!live_(b)) throw new Error('That book has been deleted.');
+    var back = pick_(b, BOOK_FIELDS);
+    BOOK_FIELDS.forEach(function (k) { b[k] = u.before[k]; });
+    bookClash_(b);
+    put_('Books', b);
+    logIt_(by, revertWords_(e, u), b.id, { t: 'book-edit', id: b.id, before: back, of: e.id });
+  } },
+  'place-add': { kind: 'add', done: function (u) { return !placeRow_(u.id); }, run: function (u, by) { deletePlace_(u.id, by); } },
+  'place-del': { kind: 'del', done: function (u) { return !!placeRow_(u.id); }, run: function (u, by) {
+    var tab = placeTab_(u.id), row = u.row;
+    if (tab === 'Events') needPlace_(row.region, 'Its region');
+    add_(tab, row);
+    logIt_(by, 'Brought back ' + (tab === 'Regions' ? 'the region ' : 'the event ') + row.name, u.id, { t: 'place-add', id: u.id });
+  } },
+  'place-edit': { kind: 'edit', run: function (u, by, e) {
+    var tab = placeTab_(u.id), row = placeRow_(u.id);
+    if (!row) throw new Error('That ' + (tab === 'Regions' ? 'region' : 'event') + ' has been deleted.');
+    if (tab === 'Events') needPlace_(u.before.region, 'Its region');
+    var back = pick_(row, PLACE_FIELDS[tab]);
+    PLACE_FIELDS[tab].forEach(function (k) { row[k] = u.before[k]; });
+    put_(tab, row);
+    logIt_(by, revertWords_(e, u), u.id, { t: 'place-edit', id: u.id, before: back, of: e.id });
+  } },
+  'moves': { kind: 'add', done: function (u) { return u.ids.every(function (id) { return !live_(one_('Stock Moves', id)); }); },
+    run: function (u, by) { undoMoves_(u.ids, by); } },
+  'moves-del': { kind: 'del', done: function (u) { return u.ids.every(function (id) { return live_(one_('Stock Moves', id)); }); },
+    run: function (u, by) { restoreMoves_(u.ids, by); } },
+  'sale-add': { kind: 'add', done: function (u) { return !saleLines_(u.id).length; }, run: function (u, by) { deleteSale_(u.id, by); } },
+  'sale-del': { kind: 'del', done: function (u) { return saleLines_(u.id).length > 0; }, run: function (u, by) {
+    var lines = (byId_('Sales')[u.id] || []).filter(function (s) { return s.deleted === 'yes'; });
+    if (!lines.length) throw new Error('That sale is gone.');
+    saleFits_(lines, u.id);
+    lines.forEach(function (s) { s.deleted = ''; put_('Sales', s); });
+    logIt_(by, 'Brought back a sale at ' + lines[0].placeName + ': ' + saleWords_(lines), u.id, { t: 'sale-add', id: u.id });
+  } },
+  'sale-edit': { kind: 'edit', run: function (u, by, e) {
+    var cur = saleLines_(u.id);
+    if (!cur.length) throw new Error('That sale has been deleted.');
+    saleFits_(u.before, u.id);
+    var back = cur.map(saleSnap_);
+    cur.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
+    u.before.forEach(function (s) { add_('Sales', Object.assign({}, s, { deleted: '' })); });
+    logIt_(by, revertWords_(e, u), u.id, { t: 'sale-edit', id: u.id, before: back, of: e.id });
+  } },
+  'paid': { kind: 'edit', run: function (u, by, e) {
+    var lines = saleLines_(u.id);
+    if (!lines.length) throw new Error('That sale has been deleted.');
+    var back = pick_(lines[0], PAID_FIELDS);
+    lines.forEach(function (s) { PAID_FIELDS.forEach(function (k) { s[k] = u.before[k]; }); put_('Sales', s); });
+    logIt_(by, revertWords_(e, u), u.id, { t: 'paid', id: u.id, before: back, of: e.id });
+  } },
+  'exp-add': { kind: 'add', done: function (u) { return !live_(one_('Expenses', u.id)); }, run: function (u, by) { deleteExpense_(u.id, by); } },
+  'exp-del': { kind: 'del', done: function (u) { return live_(one_('Expenses', u.id)); }, run: function (u, by) {
+    var x = one_('Expenses', u.id); if (!x) throw new Error('That expense is gone.');
+    needPlace_(x.place, x.placeName);
+    x.deleted = ''; put_('Expenses', x);
+    logIt_(by, 'Brought back an expense: ' + x.desc + ', ₹' + x.amount + ' (' + x.placeName + ')', x.id, { t: 'exp-add', id: x.id });
+  } },
+  'exp-edit': { kind: 'edit', run: function (u, by, e) {
+    var x = one_('Expenses', u.id); if (!live_(x)) throw new Error('That expense has been deleted.');
+    needPlace_(u.before.place, u.before.placeName);
+    var back = pick_(x, EXP_FIELDS);
+    EXP_FIELDS.forEach(function (k) { x[k] = u.before[k]; });
+    put_('Expenses', x);
+    logIt_(by, revertWords_(e, u), x.id, { t: 'exp-edit', id: x.id, before: back, of: e.id });
+  } }
+};
+
+/* Only the newest "deleted" entry for a thing can bring it back (an older one
+   would bring back an older copy of it). Stock lines are exact, so not those. */
+function lastFlips_() {
+  var m = {};
+  rows_('Activity Log').forEach(function (x) { var u = undoOf_(x), k = u && UNDO_[u.t]; if (k && k.kind !== 'edit' && u.t.indexOf('moves') < 0) m[x.key] = x.id; });
+  return m;
+}
+function isDone_(e, u, k, flips) {
+  if (k.kind === 'edit') return e.undone === 'yes';
+  return !!k.done(u) || (k.kind === 'del' && u.t !== 'moves-del' && flips[e.key] !== e.id);
+}
+
+// What the Activity Log page shows for one entry.
+function logView_(e, flips) {
+  var o = { id: e.id, when: e.when, by: e.by, what: e.what };
+  var u = undoOf_(e), k = u && UNDO_[u.t];
+  if (!k) return o;
+  o.undone = isDone_(e, u, k, flips);
+  if (o.undone && k.kind === 'edit' && e.undoneBy) o.undoneBy = e.undoneBy;
+  o.can = !o.undone;
+  if (u.t === 'moves' && u.ids.length > 1) {
+    o.parts = u.ids.map(function (id) {
+      var m = one_('Stock Moves', id);
+      var b = m && one_('Books', m.book);
+      return { id: id, text: m ? m.qty + ' × ' + m.title + (b && b.lang ? ' (' + b.lang + ')' : '') : 'a removed line', undone: !live_(m) };
+    });
+  }
+  return o;
+}
+
+function removePerson_(login, me) {
+  var p = person_(login);
+  if (!p) throw new Error('No such login.');
+  if (p.login === me.login) throw new Error('You can\u2019t remove your own login.');
+  p.active = 'no'; put_('People', p);
+  logIt_(me.name, 'Removed ' + p.name + ' (' + p.login + ')', 'P:' + p.login, { t: 'person-del', login: p.login });
+}
+
+function bookClash_(b) {
+  var t = String(b.title).toLowerCase(), l = String(b.lang).toLowerCase();
+  var c = rows_('Books').filter(function (x) { return x.id !== b.id && live_(x) && x.active !== 'no' && String(x.title).toLowerCase() === t && String(x.lang).toLowerCase() === l; })[0];
+  if (c && b.active !== 'no') throw new Error('"' + b.title + '" in ' + (b.lang || 'that language') + ' is already in the list.');
+}
+
+// A book goes with the stock entered for it, but never once it has been sold.
+function deleteBook_(id, by) {
+  var b = one_('Books', id);
+  if (!live_(b)) throw new Error('That book is already deleted.');
+  var sold = rows_('Sales').filter(function (s) { return live_(s) && s.book === id; }).length;
+  if (sold) throw new Error(b.title + ' has sales recorded, so it can\u2019t be deleted. You can hide it instead.');
+  var moves = rows_('Stock Moves').filter(function (m) { return live_(m) && m.book === id; });
+  moves.forEach(function (m) { m.deleted = 'yes'; put_('Stock Moves', m); });
+  b.deleted = 'yes'; put_('Books', b);
+  logIt_(by, 'Deleted the book ' + b.title + (b.lang ? ' (' + b.lang + ')' : '') + (moves.length ? ', with its stock' : ''), id,
+    { t: 'book-del', id: id, moves: moves.map(function (m) { return m.id; }) });
+}
+
+// Regions and events can only be deleted while nothing has been recorded there.
+function deletePlace_(id, by) {
+  var tabName = placeTab_(id), row = placeRow_(id);
+  if (!row) throw new Error('That place is gone.');
+  var used = rows_('Stock Moves').some(function (m) { return live_(m) && (m.from === id || m.to === id); }) ||
+    rows_('Sales').some(function (s) { return live_(s) && s.place === id; }) ||
+    rows_('Expenses').some(function (x) { return live_(x) && x.place === id; }) ||
+    (tabName === 'Regions' && rows_('Events').some(function (e) { return e.region === id; }));
+  if (used) throw new Error(row.name + ' already has books, sales, expenses or events, so it can\u2019t be deleted. You can close it instead.');
+  var snap = {}; TABS[tabName].forEach(function (c) { snap[c[0]] = row[c[0]]; });
+  del_(tabName, row._row);
+  logIt_(by, 'Deleted ' + (tabName === 'Regions' ? 'the region ' : 'the event ') + row.name, id, { t: 'place-del', id: id, row: snap });
+}
+
+function movesWords_(lines) {
+  return lines.map(function (m) { return m.qty + ' × ' + m.title; }).join(', ') + (lines[0].fromName ? ' from ' + lines[0].fromName : '') + (lines[0].toName ? ' to ' + lines[0].toName : '');
+}
+// Taking books back out of the place they went to must not leave it below zero.
+function undoMoves_(ids, by) {
+  var lines = ids.map(function (id) { return one_('Stock Moves', id); }).filter(live_);
+  if (!lines.length) throw new Error('That stock change is already undone.');
+  movesFit_(lines, 'to', 'Some of those books were already sold or moved on from ', ', so this can\u2019t be undone.');
+  lines.forEach(function (m) { m.deleted = 'yes'; put_('Stock Moves', m); });
+  logIt_(by, 'Undid a stock change: ' + movesWords_(lines), lines[0].id.split('-')[0], { t: 'moves-del', ids: lines.map(function (m) { return m.id; }) });
+}
+function restoreMoves_(ids, by) {
+  var lines = ids.map(function (id) { return one_('Stock Moves', id); }).filter(function (m) { return m && m.deleted === 'yes'; });
+  if (!lines.length) throw new Error('That stock change is already back.');
+  lines.forEach(function (m) { needPlace_(m.from, m.fromName); needPlace_(m.to, m.toName); if (!live_(one_('Books', m.book))) throw new Error('The book ' + m.title + ' has been deleted. Bring it back first.'); });
+  movesFit_(lines, 'from', 'Those books are no longer all at ', ', so this can\u2019t be brought back.');
+  lines.forEach(function (m) { m.deleted = ''; put_('Stock Moves', m); });
+  logIt_(by, 'Brought back a stock change: ' + movesWords_(lines), lines[0].id.split('-')[0], { t: 'moves', ids: lines.map(function (m) { return m.id; }) });
+}
+// The copies taken away from a place (side 'to' when undoing, 'from' when bringing back) must still be there.
+function movesFit_(lines, side, pre, post) {
+  var need = {};
+  lines.forEach(function (m) { if (!m[side]) return; var k = m[side] + '|' + m.book; need[k] = (need[k] || 0) + num_(m.qty); });
+  Object.keys(need).forEach(function (k) {
+    var place = k.split('|')[0], book = k.split('|')[1];
+    if ((stockAt_(place)[book] || 0) < need[k]) throw new Error(pre + lines.filter(function (m) { return m[side] === place; })[0][side + 'Name'] + post);
+  });
+}
+
+function saleWords_(lines) {
+  return lines.map(function (s) { return s.book === 'DONATION' ? 'a donation' : s.qty + ' × ' + s.title; }).join(', ') +
+    ' (₹' + lines.reduce(function (t, s) { return t + num_(s.amount); }, 0) + ')';
+}
+// A sale coming back needs its place, its books and the copies to still be there.
+function saleFits_(lines, id) {
+  needPlace_(lines[0].place, lines[0].placeName);
+  var have = stockAt_(lines[0].place, id), need = {};
+  lines.forEach(function (s) {
+    if (s.book === 'DONATION') return;
+    if (!live_(one_('Books', s.book))) throw new Error('The book ' + s.title + ' has been deleted. Bring it back first.');
+    need[s.book] = (need[s.book] || 0) + num_(s.qty);
+  });
+  Object.keys(need).forEach(function (b) {
+    if ((have[b] || 0) < need[b]) throw new Error('Only ' + (have[b] || 0) + ' of ' + one_('Books', b).title + ' are in stock at ' + lines[0].placeName + ' now, so this can\u2019t be done.');
+  });
+}
+function deleteSale_(id, by) {
+  var lines = saleLines_(id);
+  if (!lines.length) throw new Error('That sale is already deleted.');
+  lines.forEach(function (s) { s.deleted = 'yes'; put_('Sales', s); });
+  logIt_(by, 'Deleted a sale at ' + lines[0].placeName + ': ' + saleWords_(lines), id, { t: 'sale-del', id: id });
+}
+
+function deleteExpense_(id, by) {
+  var row = one_('Expenses', id);
+  if (!live_(row)) throw new Error('That expense is already deleted.');
+  row.deleted = 'yes'; put_('Expenses', row);
+  logIt_(by, 'Deleted an expense: ' + row.desc + ', ₹' + row.amount + ' (' + row.placeName + ')', id, { t: 'exp-del', id: id });
+}
 
 /* ---------------- what the app sees ---------------- */
 
@@ -351,7 +613,7 @@ function state_(me) {
     me: { name: me.name, login: me.login },
     settings: settings_(),
     people: people_().map(function (p) { return { name: p.name, login: p.login }; }),
-    books: strip(rows_('Books'), ['id', 'title', 'lang', 'price', 'active']),
+    books: strip(rows_('Books').filter(live), ['id', 'title', 'lang', 'price', 'active']),
     regions: strip(rows_('Regions'), ['id', 'name', 'closed']),
     events: strip(rows_('Events'), ['id', 'region', 'name', 'start', 'end', 'closed']),
     moves: strip(rows_('Stock Moves').filter(live), ['id', 'when', 'book', 'from', 'to', 'qty', 'kind', 'note', 'by']),
@@ -393,7 +655,7 @@ function sheetTables_() {
   var have = {};
   plist.forEach(function (p) { have[p.id] = stockAt_(p.id); });
   var stock = [['Book', 'Language', 'Total'].concat(plist.map(function (p) { return p.region ? p.name + ' (' + regionOf[p.id] + ')' : p.name + ' (region stock)'; }))];
-  rows_('Books').forEach(function (b) {
+  rows_('Books').filter(live).forEach(function (b) {
     var nums = plist.map(function (p) { return have[p.id][b.id] || 0; }), total = nums.reduce(function (a, c) { return a + c; }, 0);
     if (b.active === 'no' && !total) return;
     stock.push([b.title, b.lang, total].concat(nums));
@@ -408,7 +670,7 @@ function sheetTables_() {
     { name: 'Stock Moves', rows: [['When', 'Kind', 'From', 'To', 'Book', 'Copies', 'Note', 'By']]
       .concat(moves.map(function (x) { return [x.when, x.kind === 'add' ? 'added' : x.kind === 'remove' ? 'taken out' : 'transfer', x.fromName, x.toName, x.title, x.qty, x.note, x.by]; })) },
     { name: 'Books', rows: [['Title', 'Language', 'Price (₹)', 'Hidden']]
-      .concat(rows_('Books').map(function (b) { return [b.title, b.lang, b.price, b.active === 'no' ? 'yes' : '']; })) },
+      .concat(rows_('Books').filter(live).map(function (b) { return [b.title, b.lang, b.price, b.active === 'no' ? 'yes' : '']; })) },
     { name: 'Regions & Events', rows: [['Region', 'Event', 'Starts', 'Ends', 'Closed']]
       .concat([].concat.apply([], rows_('Regions').map(function (rg) {
         return [[rg.name, '', '', '', rg.closed === 'yes' ? 'yes' : '']].concat(rows_('Events').filter(function (e) { return e.region === rg.id; })
@@ -439,7 +701,7 @@ function placeMap_() {
   rows_('Events').forEach(function (e) { m[e.id] = { id: e.id, name: e.name, closed: e.closed === 'yes' }; });
   return m;
 }
-function bookMap_() { var m = {}; rows_('Books').forEach(function (b) { m[b.id] = b; }); return m; }
+function bookMap_() { var m = {}; rows_('Books').forEach(function (b) { if (b.deleted !== 'yes') m[b.id] = b; }); return m; }
 
 /* ---------------- people and sessions ---------------- */
 
@@ -511,9 +773,15 @@ function pack_(name, obj) {
   TABS[name].forEach(function (c) { var v = obj[c[0]]; if (v !== undefined && v !== null && v !== '') o[c[0]] = v; });
   return JSON.stringify(o);
 }
-function add_(name, obj) { DB.add(name, pack_(name, obj)); delete CACHE_[name]; }
-function put_(name, obj) { DB.put(obj._row, pack_(name, obj)); delete CACHE_[name]; }
-function del_(name, row) { DB.del(row); delete CACHE_[name]; }
+function add_(name, obj) { DB.add(name, pack_(name, obj)); delete CACHE_[name]; delete CACHE_['#' + name]; }
+function put_(name, obj) { DB.put(obj._row, pack_(name, obj)); delete CACHE_[name]; delete CACHE_['#' + name]; }
+function del_(name, row) { DB.del(row); delete CACHE_[name]; delete CACHE_['#' + name]; }
+// Rows by id (a sale has one row per book, so each id gives a list).
+function byId_(name) {
+  var k = '#' + name;
+  if (!CACHE_[k]) { var m = {}; rows_(name).forEach(function (x) { (m[x.id] = m[x.id] || []).push(x); }); CACHE_[k] = m; }
+  return CACHE_[k];
+}
 function find_(name, id) { return rows_(name).filter(function (x) { return x.id === String(id || ''); })[0] || null; }
 function settings_raw_() { var o = {}; rows_('Settings').forEach(function (r) { o[r.key] = String(r.value); }); return o; }
 function settings_() {
@@ -521,15 +789,20 @@ function settings_() {
   Object.keys(DEFAULT_SETTINGS).forEach(function (k) { if (o[k] === undefined) o[k] = DEFAULT_SETTINGS[k]; });
   return o;
 }
+// Ids are never used twice (even after a delete), so the Activity Log can always find what it means.
 function nextId_(name, prefix) {
-  var max = 0;
+  var max = Number(DB.getProp('last:' + prefix) || 0);
   rows_(name).forEach(function (x) {
     var n = parseInt(String(x.id).split('-')[0].slice(prefix.length), 10);
     if (n > max) max = n;
   });
+  DB.setProp('last:' + prefix, String(max + 1));
   return prefix + (max + 1);
 }
-function logIt_(by, what) { add_('Activity Log', { when: now_(), by: by, what: what }); }
+// key: the record it is about; undo: how to undo it (see UNDO_).
+function logIt_(by, what, key, undo) {
+  add_('Activity Log', { id: nextId_('Activity Log', 'A'), when: now_(), by: by, what: what, key: key || '', undo: undo ? JSON.stringify(undo) : '' });
+}
 function ver_() { return Number(DB.getProp('ver') || 0); }
 function bump_() { DB.setProp('ver', String(ver_() + 1)); }
 

@@ -17,8 +17,10 @@ The app is three small parts. Each is one file you can read top to bottom.
    have the new field empty.
 2. **A new action?** Add a function to `ACTIONS` (copy a similar one, such as `saveExpense`).
    Read records with `rows_('Tab')` / `find_('Tab', id)`, write with `add_` / `put_`, and call
-   `logIt_(r.me.name, '...')` so it appears in the Activity Log. Throw an `Error('plain words')`
-   to refuse; nothing is saved when an action throws.
+   `logIt_(r.me.name, '...', recordId, { t: 'kind', ... })` so it appears in the Activity Log.
+   The last two say which record it is about and how to undo it: the log's **Delete** button runs
+   that undo, so add a matching entry to `UNDO_` (an `add`, `del` or `edit` kind; copy the
+   expense ones). Throw an `Error('plain words')` to refuse; nothing is saved when an action throws.
 3. **Send it to the page?** If the page needs the new records, add them in `state_()`.
 4. **A button?** In `public/index.html` add the button with `data-act="yourAction"`, handle it in the
    one click listener (`switch (a)`), usually opening a `modal(...)` whose `onOk` does
