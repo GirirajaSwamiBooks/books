@@ -17,3 +17,7 @@ class_name = "Records"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Records"]
+
+# Google sign-in: paste your OAuth Client ID between the quotes (see SETUP.md, Part B).
+[vars]
+GOOGLE_CLIENT_ID = ""

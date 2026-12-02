@@ -635,10 +635,9 @@ function pgExpenses(){
 /* ---------- People ---------- */
 function pgPeople(){
   const body = '<div class="rows">' + S.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p =>
-    '<div class="row"><div class="main"><b>' + esc(p.name) + '</b>' + (p.login === S.me.login ? ' <span class="tag">you</span>' : '') + '<div class="sm">Login: ' + esc(p.login) + '</div></div><div class="btns">' +
-    '<button class="btn sm" data-act="setPass" data-id="' + esc(p.login) + '">' + (p.login === S.me.login ? 'Change my password' : 'Set new password') + '</button>' +
-    (p.login === S.me.login ? '' : '<button class="btn red sm" data-act="removePerson" data-id="' + esc(p.login) + '">Remove</button>') + '</div></div>').join('') + '</div>' +
-    '<p style="color:var(--muted);font-size:13px;margin:12px 0 0">Everyone with a login can do everything in the app. Give each person their own login so the Activity Log shows who did what.</p>';
+    '<div class="row"><div class="main"><b>' + esc(p.name) + '</b>' + (p.login === S.me.login ? ' <span class="tag">you</span>' : '') + '<div class="sm">' + esc(p.login) + '</div></div>' +
+    (p.login === S.me.login ? '' : '<button class="btn red sm" data-act="removePerson" data-id="' + esc(p.login) + '">Remove</button>') + '</div>').join('') + '</div>' +
+    '<p style="color:var(--muted);font-size:13px;margin:12px 0 0">Everyone on this list signs in with their own Google account and can do everything in the app. Removing someone stops them signing in; everything they recorded stays.</p>';
   return crumbs(null) + '<div class="grid">' + panel('People', body, { full: true, n: S.people.length, tools: '<button class="btn gold sm" data-act="addPerson">＋ Add a Person</button>' }) + '</div>';
 }
 
@@ -866,16 +865,9 @@ function expenseModal(placeId, id){
 }
 function personModal(){
   modal('＋ Add a Person', '<label class="f"><span>Name</span><input class="in" name="name" maxlength="60" autofocus></label>' +
-    '<label class="f"><span>Login (for example their first name or email)</span><input class="in" name="login" autocapitalize="none" autocomplete="off" maxlength="80"></label>' +
-    '<label class="f"><span>Password (at least 4 characters)</span><input class="in" name="password" type="text" autocomplete="new-password" maxlength="100"></label>' +
-    '<p style="color:var(--muted);font-size:13px;margin:0">Send them the app link, their login and this password. They can change the password after signing in (People › Change my password).</p>',
-    { ok: 'Add person', onOk: async form => { await call('addPerson', { name: val(form, 'name'), login: val(form, 'login'), password: form.elements.password.value }); return 'Login added'; } });
-}
-function passModal(login){
-  const p = S.people.find(x => x.login === login), me = login === S.me.login;
-  modal(me ? 'Change My Password' : 'New Password for ' + esc(p.name), '<label class="f"><span>New password (at least 4 characters)</span><input class="in" name="password" type="password" autocomplete="new-password" maxlength="100" autofocus></label>' +
-    '<label class="f"><span>Type it again</span><input class="in" name="again" type="password" autocomplete="new-password" maxlength="100"></label>',
-    { ok: 'Save password', onOk: async form => { if (form.elements.password.value !== form.elements.again.value) throw new Error('The two passwords are different.'); await call('setPassword', { login, password: form.elements.password.value }); return 'Password saved'; } });
+    '<label class="f"><span>Their Google account (email)</span><input class="in" name="email" type="email" autocapitalize="none" autocomplete="off" maxlength="120" placeholder="name@gmail.com"></label>' +
+    '<p style="color:var(--muted);font-size:13px;margin:0">Then send them the app link. They press <b>Sign in with Google</b> and choose this account.</p>',
+    { ok: 'Add person', onOk: async form => { await call('addPerson', { name: val(form, 'name'), email: val(form, 'email') }); return 'Added'; } });
 }
 
 /* ---------- one listener for every button ---------- */
@@ -932,7 +924,6 @@ document.addEventListener('click', async e => {
       case 'addBooks': return booksPasteModal();
       case 'editBook': return bookModal(id);
       case 'addPerson': return personModal();
-      case 'setPass': return passModal(id);
       case 'removePerson': { const p = S.people.find(x => x.login === id); if (!await sure('Remove ' + esc(p.name) + '?', 'They won\u2019t be able to sign in any more. Everything they recorded stays.', 'Remove')) return; await call('removePerson', { login: id }); return toast('Removed'); }
       case 'reloadLog': LOG = null; render(); return;
       case 'newLinkCode': if (!await sure('Make a new link code?', 'The spreadsheet stops updating until its script has the new code.', 'Make new code')) return; { const j = await call('newLinkCode', {}); SHEET = Object.assign({}, SHEET, { linkCode: j.linkCode }); render(); return toast('New link code made'); }
@@ -951,7 +942,7 @@ document.addEventListener('input', e => { const k = e.target.dataset && e.target
   XF.t = setTimeout(() => { const pos = e.target.selectionStart; render(); const n = $('[data-xf="' + k + '"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } }, k === 'q' ? 300 : 0); });
 $('#menuBtn').onclick = () => document.body.classList.toggle('nav-open');
 $('#navShade').onclick = () => document.body.classList.remove('nav-open');
-$('#signOut').onclick = async e => { e.preventDefault(); try { await call('signOut', {}, true); } catch (x) {} signedOut(); };
+$('#signOut').onclick = async e => { e.preventDefault(); try { await call('signOut', {}, true); } catch (x) {} try { google.accounts.id.disableAutoSelect(); } catch (x) {} signedOut(); };
 
 /* ---------- signing in ---------- */
 function pictures(){
@@ -967,35 +958,27 @@ async function showSignIn(){
   try { hello = await call('hello', {}, true); }
   catch (e) { lead.textContent = 'Could not reach the server.'; body.innerHTML = '<p>' + esc(e.message) + '</p><button class="btn gold" onclick="location.reload()">Try again</button>'; return; }
   $$('.appName').forEach(e => e.textContent = hello.appName || 'Book Sales'); document.title = hello.appName || 'Book Sales';
-  if (hello.needsFirstPerson) {
-    lead.textContent = 'Welcome! Create the first login. You can add everyone else afterwards.';
-    body.innerHTML = '<form id="siForm"><label class="f"><span>Your name</span><input class="in" name="name" maxlength="60" required></label>' +
-      '<label class="f"><span>Login</span><input class="in" name="login" autocapitalize="none" autocomplete="username" maxlength="80" required></label>' +
-      '<label class="f"><span>Password (at least 4 characters)</span><input class="in" name="password" type="password" autocomplete="new-password" required></label>' +
-      '<label class="f"><span>Type it again</span><input class="in" name="again" type="password" autocomplete="new-password" required></label>' +
-      '<p class="err" style="color:var(--red);font-weight:600" hidden></p><button class="btn gold" type="submit">Create login</button></form>';
-  } else {
-    lead.textContent = 'Please sign in.';
-    body.innerHTML = '<form id="siForm"><label class="f"><span>Login</span><input class="in" name="login" autocapitalize="none" autocomplete="username" maxlength="80" required></label>' +
-      '<label class="f"><span>Password</span><input class="in" name="password" type="password" autocomplete="current-password" required></label>' +
-      '<p class="err" style="color:var(--red);font-weight:600" hidden></p><button class="btn gold" type="submit">Sign in</button>' +
-      '<p style="color:var(--muted);font-size:13px;text-align:center;margin:12px 0 0">Forgot your password? Ask anyone with a login to set a new one (People page).</p></form>';
-  }
-  $('#siForm').onsubmit = async e => {
-    e.preventDefault();
-    const f = e.target, err = $('.err', f), btn = $('button[type=submit]', f);
-    err.hidden = true; btn.disabled = true;
+  if (!hello.googleClientId) { lead.textContent = 'Google sign-in isn\u2019t set up yet.'; body.innerHTML = '<p>Put your Google Client ID in <b>wrangler.toml</b> (GOOGLE_CLIENT_ID), as the setup guide explains. A minute after saving it, reload this page.</p>'; return; }
+  lead.textContent = hello.needsFirstPerson ? 'Welcome! Sign in with Google to set up the app. You will be its first person, and you can add everyone else afterwards.' : 'Please sign in with your Google account.';
+  body.innerHTML = '<div id="gsiBtn" style="display:flex;justify-content:center;min-height:44px"></div><p class="err" style="color:var(--red);font-weight:600;text-align:center;margin:12px 0 0" hidden></p>' +
+    (hello.needsFirstPerson ? '' : '<p style="color:var(--muted);font-size:13px;text-align:center;margin:12px 0 0">New here? Ask someone who uses the app to add your Google account on the People page.</p>');
+  const err = $('.err', body);
+  const signedIn = async resp => {
+    err.hidden = true;
     try {
-      let j;
-      if (hello.needsFirstPerson) {
-        if (f.elements.password.value !== f.elements.again.value) throw new Error('The two passwords are different.');
-        j = await call('firstPerson', { name: f.elements.name.value, login: f.elements.login.value, password: f.elements.password.value }, true);
-      } else j = await call('signIn', { login: f.elements.login.value, password: f.elements.password.value }, true);
+      const j = await call(hello.needsFirstPerson ? 'firstPerson' : 'signIn', { idToken: resp.credential }, true);
       TOKEN = j.token; store.set('bs_token', TOKEN);
       await start();
     } catch (x) { err.textContent = x.message; err.hidden = false; }
-    finally { btn.disabled = false; }
   };
+  const draw = () => {
+    google.accounts.id.initialize({ client_id: hello.googleClientId, callback: signedIn, auto_select: false });
+    google.accounts.id.renderButton($('#gsiBtn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', width: Math.min(320, $('#gsiBtn').clientWidth || 300) });
+  };
+  if (window.google && google.accounts) return draw();
+  const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+  sc.onload = draw; sc.onerror = () => { err.textContent = 'Could not load Google sign-in. Check the internet connection and reload.'; err.hidden = false; };
+  document.head.appendChild(sc);
 }
 async function start(){
   try {

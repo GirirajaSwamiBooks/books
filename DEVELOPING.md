@@ -6,7 +6,7 @@ The app is three small parts. Each is one file you can read top to bottom.
 |---|---|---|
 | Web page | `public/index.html` | Every screen, button and pop-up. Plain HTML, CSS and JavaScript; no build step. |
 | Rules + records | `server/app.js` | Every action the app can do (`ACTIONS`), checks, and the records (`TABS`). |
-| Cloudflare glue | `server/worker.js`, `server/store.js`, `wrangler.toml` | Serves the page, sends `/api` requests to the database. Rarely needs changing. |
+| Cloudflare glue | `server/worker.js`, `server/store.js`, `wrangler.toml` | Serves the page, checks Google sign-ins (`server/auth.js`), sends `/api` requests to the database. Rarely needs changing. |
 | Google copy | `google/Code.gs` + `sheetTables_()` in `server/app.js` | The spreadsheet tabs. |
 
 ## Adding a feature (the usual pattern)
@@ -33,6 +33,7 @@ The app is three small parts. Each is one file you can read top to bottom.
 ```
 npm install
 npx wrangler dev          # the real app at http://127.0.0.1:8787, with its own empty database
+                          # (add http://127.0.0.1:8787 to the Google client's JavaScript origins to sign in)
 npm test                  # rules, spreadsheet copy, and every screen on phone and computer sizes
 ```
 
@@ -42,7 +43,8 @@ npm test                  # rules, spreadsheet copy, and every screen on phone a
 ## Notes
 
 - Money is rupees only; amounts are numbers rounded to paise.
-- Logins: name + password (scrambled with a salt, never stored as typed); sign-ins last 60 days.
-  Everyone with a login can do everything. If roles are ever needed, `handle_()` in `server/app.js`
+- Sign-in: Google. `worker.js` checks the Google token (`auth.js`) and passes `verified` { email, name }
+  to the rules; the People tab is the list of allowed Google accounts. Sign-ins last 60 days.
+  Everyone on the list can do everything. If roles are ever needed, `handle_()` in `server/app.js`
   is the one place every request passes through.
 - All requests go through one Durable Object, so saves never clash; each action is all-or-nothing.

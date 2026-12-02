@@ -1,16 +1,16 @@
 # Book Sales: setting it up
 
 A simple book sales app: **Regions › Events**, books and stock, sales, pending
-payments, donations and expenses, all in **₹ INR**. Everyone with a login can
-do everything.
+payments, donations and expenses, all in **₹ INR**. People sign in with their
+Google account, and everyone on the People list can do everything.
 
 It works like the original app:
 
 - **Cloudflare** keeps the records and shows the app (free plan).
 - **GitHub** keeps the code. Every change there goes live on Cloudflare by itself.
-- **Google** gets a spreadsheet copy of every record, updated every minute.
+- **Google** does the sign-in, and gets a spreadsheet copy of every record, updated every minute.
 
-Allow about 30 minutes. Do the parts in this order.
+Allow about 40 minutes. Do the parts in this order.
 
 ---
 
@@ -45,16 +45,39 @@ Allow about 30 minutes. Do the parts in this order.
 5. Open your app: `https://book-sales.YOUR-SUBDOMAIN.workers.dev`
    (also listed in Cloudflare under Workers & Pages › book-sales).
 
-## Part C: first use
+## Part C: Google sign-in (one Client ID)
 
-1. The app says **"Welcome! Create the first login"**. Type your name, a login and a password.
+The app's sign-in page opens by saying Google sign-in isn't set up yet. This part fixes that.
+
+1. Go to **console.cloud.google.com** and sign in with your **new Google account** (accept the terms if asked).
+2. At the top, click the project picker › **New project** › name it `Book Sales` › **Create**. Make sure it is selected at the top.
+3. In the search bar type **Google Auth Platform** (it used to be called *OAuth consent screen*) and open it › **Get started**:
+   - App name `Book Sales`, support email: your new Google account › **Next**
+   - Audience: **External** › **Next**
+   - Contact email: your new Google account › **Next** › tick the agreement › **Create**.
+4. In the left menu open **Audience** › under *Publishing status* press **Publish app** › **Confirm**.
+   (Otherwise only people listed as "test users" could sign in. Sign-in only shares name and email, so Google needs no review.)
+5. Left menu **Clients** › **＋ Create client**:
+   - Application type: **Web application**, Name: `Book Sales`
+   - **Authorized JavaScript origins** › **＋ Add URI** › your app address from Part B, for example
+     `https://book-sales.YOUR-SUBDOMAIN.workers.dev` (no `/` at the end)
+   - **Create**. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`).
+6. In GitHub open the file **wrangler.toml** › ✏️ pencil. On the last line, paste the Client ID between the quotes:
+   `GOOGLE_CLIENT_ID = "1234…apps.googleusercontent.com"` › **Commit changes**.
+   The app updates itself in a minute or two (Actions tab shows the run).
+
+## Part D: first use
+
+1. Open the app and press **Sign in with Google**. The first Google account to sign in sets up the app
+   and becomes its first person, so do this yourself straight away.
 2. **Books** › **＋ Add a Book** (or **＋ Add several** to paste a list: `Title, Language, Price`).
 3. **Home** › **＋ Add Region**. Inside the region: **＋ Add Stock**, then **＋ Add Event**.
 4. In an event: **⇄ Transfer** books in from the region, then press **Sell** on a book.
-5. **People** › **＋ Add a Person** for everyone else. Send them the app link, their login and password.
+5. **People** › **＋ Add a Person**: their name and the Google account (email) they use. Send them the app link;
+   they press **Sign in with Google**. **Remove** stops someone signing in (what they recorded stays).
 6. **Settings**: the app's name, book categories, payment types and kinds of expense.
 
-## Part D: the Google spreadsheet
+## Part E: the Google spreadsheet
 
 1. In the app open **Settings**. The **Google Spreadsheet** box shows the **App address** and a **Link code**.
 2. Sign in to your **new Google account** and open **sheets.new**. Name it, for example, **Book Sales Records**.
@@ -80,6 +103,6 @@ and upload your two pictures (for example `left.jpg` and `right.jpg`). Then edit
 
 - Every change committed to GitHub goes live by itself (Actions tab shows each run).
 - The Activity Log (in the app and in the spreadsheet) shows who did what and when.
-- Forgotten password: anyone signed in can set a new one on the **People** page.
+- Someone can't sign in? Check their exact Google account (email) is on the **People** page.
 - Times are in IST. Cloudflare's free plan allows 100,000 requests a day, far more than needed.
 - To add features later, see **DEVELOPING.md**.

@@ -16,7 +16,7 @@ var SESSION_DAYS = 60;                     // how long a sign-in lasts on a devi
 
 /* Each tab: [key used by the app, column heading in the Sheet] */
 export var TABS = {
-  'People':      [['name','Name'],['login','Login'],['pass','Password (scrambled)'],['added','Added'],['active','Active']],
+  'People':      [['name','Name'],['login','Google account (email)'],['added','Added'],['active','Active']],
   'Books':       [['id','Book ID'],['title','Title'],['lang','Language'],['cat','Category'],['price','Price (₹)'],['active','Active'],['added','Added']],
   'Regions':     [['id','Region ID'],['name','Name'],['closed','Closed'],['added','Added']],
   'Events':      [['id','Event ID'],['region','Region ID'],['name','Name'],['start','Start'],['end','End'],['closed','Closed'],['added','Added']],
@@ -61,26 +61,28 @@ function handle_(req) {
 }
 
 var ACTIONS = {
-  hello: function () {
+  hello: function (r) {
     ensure_();
     var st = settings_();
-    return { ok: true, needsFirstPerson: people_().length === 0, appName: st.appName, subtitle: st.subtitle };
+    return { ok: true, needsFirstPerson: people_().length === 0, appName: st.appName, subtitle: st.subtitle, googleClientId: r.googleClientId || '' };
   },
   ver: function () { return { ok: true, ver: ver_() }; },
 
-  /* --- signing in --- */
+  /* --- signing in (with Google) ---
+     worker.js checks the Google sign-in and passes the result in as r.verified
+     ({ email, name }). Nothing else can set it. */
   firstPerson: function (r) {
-    if (people_().length) throw new Error('The first login already exists. Please sign in.');
-    var p = newPerson_(r.name, r.login, r.password);
-    var tok = newSession_(p.login);
-    logIt_(p.name, 'Created the first login (' + p.login + ')');
-    return { token: tok, name: p.name };
+    if (!r.verified) throw new Error('Please sign in with Google.');
+    if (people_().length) throw new Error('The app is already set up. Please sign in.');
+    var p = newPerson_(r.verified.name || r.verified.email.split('@')[0], r.verified.email);
+    logIt_(p.name, 'Set up the app with ' + p.login);
+    return { token: newSession_(p.login), name: p.name };
   },
   signIn: function (r) {
-    var login = norm_(r.login), p = people_().filter(function (x) { return x.login === login; })[0];
-    if (!p || !checkPass_(r.password, p.pass)) { return { ok: false, error: 'That login and password don’t match.' }; }
-    var tok = newSession_(p.login);
-    return { token: tok, name: p.name, noBump: true };
+    if (!r.verified) throw new Error('Please sign in with Google.');
+    var p = person_(norm_(r.verified.email));
+    if (!p) return { ok: false, notListed: true, error: 'The Google account ' + r.verified.email + ' isn\u2019t on the list of people for this app. Ask someone who uses it to add you on the People page, then try again.' };
+    return { token: newSession_(p.login), name: p.name, noBump: true };
   },
   signOut: function (r) { DB.delProp('S:' + r.token); return { noBump: true }; },
 
@@ -92,22 +94,15 @@ var ACTIONS = {
 
   /* --- people --- */
   addPerson: function (r) {
-    var p = newPerson_(r.name, r.login, r.password);
-    logIt_(r.me.name, 'Added a login for ' + p.name + ' (' + p.login + ')');
-  },
-  setPassword: function (r) {
-    var login = norm_(r.login || r.me.login), p = person_(login);
-    if (!p) throw new Error('No such login.');
-    if (String(r.password || '').length < 4) throw new Error('Please use at least 4 characters for the password.');
-    p.pass = hashPass_(r.password); put_('People', p);
-    logIt_(r.me.name, login === r.me.login ? 'Changed their own password' : 'Set a new password for ' + p.name);
+    var p = newPerson_(r.name, r.email);
+    logIt_(r.me.name, 'Added ' + p.name + ' (' + p.login + ')');
   },
   removePerson: function (r) {
     var p = person_(norm_(r.login));
     if (!p) throw new Error('No such login.');
     if (p.login === r.me.login) throw new Error('You can’t remove your own login.');
     p.active = 'no'; put_('People', p);
-    logIt_(r.me.name, 'Removed the login for ' + p.name);
+    logIt_(r.me.name, 'Removed ' + p.name + ' (' + p.login + ')');
   },
 
   /* --- the Google spreadsheet copy ---
@@ -452,15 +447,14 @@ function bookMap_() { var m = {}; rows_('Books').forEach(function (b) { m[b.id] 
 function people_() { return rows_('People').filter(function (p) { return p.active !== 'no' && p.login; }); }
 function person_(login) { return people_().filter(function (p) { return p.login === login; })[0]; }
 
-function newPerson_(name, login, password) {
-  name = clip_(name, 60); login = norm_(login);
-  if (!name) throw new Error('Please write the person’s name.');
-  if (!login) throw new Error('Please choose a login (for example their first name or email).');
-  if (String(password || '').length < 4) throw new Error('Please use at least 4 characters for the password.');
-  if (person_(login)) throw new Error('The login "' + login + '" is already taken.');
-  var gone = rows_('People').filter(function (p) { return p.login === login; })[0];
-  if (gone) { gone.name = name; gone.pass = hashPass_(password); gone.active = 'yes'; put_('People', gone); return gone; }
-  var p = { name: name, login: login, pass: hashPass_(password), added: now_(), active: 'yes' };
+function newPerson_(name, email) {
+  name = clip_(name, 60); email = norm_(email);
+  if (!name) throw new Error('Please write the person\u2019s name.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Please write the Google account they sign in with, for example name@gmail.com.');
+  if (person_(email)) throw new Error(email + ' is already on the list.');
+  var gone = rows_('People').filter(function (p) { return p.login === email; })[0];
+  if (gone) { gone.name = name; gone.active = 'yes'; put_('People', gone); return gone; }
+  var p = { name: name, login: email, added: now_(), active: 'yes' };
   add_('People', p);
   return p;
 }
@@ -485,20 +479,6 @@ function who_(tok) {
   var s; try { s = JSON.parse(raw); } catch (e) { return null; }
   if (s.exp < Date.now()) return null;
   return person_(s.login) || null;
-}
-
-function hashPass_(pw) {
-  var salt = uuid_().replace(/-/g, '').slice(0, 16);
-  return salt + '$' + digest_(salt + String(pw));
-}
-function checkPass_(pw, stored) {
-  stored = String(stored || '');
-  var i = stored.indexOf('$');
-  if (i < 0) return false;
-  return digest_(stored.slice(0, i) + String(pw)) === stored.slice(i + 1);
-}
-function digest_(s) {
-  return sha256_(s);
 }
 
 /* ---------------- the records ---------------- */
@@ -562,34 +542,6 @@ function num_(v) { var n = Number(String(v === undefined || v === null ? '' : v)
 function norm_(s) { return String(s || '').trim().toLowerCase(); }
 function clip_(s, n) { return String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n); }
 function cleanDate_(s) { s = String(s || '').trim(); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''; }
-
-/* SHA-256 (for scrambling passwords), small and synchronous. */
-function sha256_(str) {
-  var K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
-    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
-    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
-    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
-  var bytes = Array.from(new TextEncoder().encode(str)), bitLen = bytes.length * 8;
-  bytes.push(0x80); while (bytes.length % 64 !== 56) bytes.push(0);
-  for (var i = 7; i >= 0; i--) bytes.push(i >= 4 ? 0 : (bitLen >>> (i * 8)) & 255);
-  var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19], W = new Array(64);
-  var rot = function (x, n) { return (x >>> n) | (x << (32 - n)); };
-  for (var c = 0; c < bytes.length; c += 64) {
-    for (var t = 0; t < 16; t++) W[t] = (bytes[c + t * 4] << 24) | (bytes[c + t * 4 + 1] << 16) | (bytes[c + t * 4 + 2] << 8) | bytes[c + t * 4 + 3];
-    for (t = 16; t < 64; t++) {
-      var s0 = rot(W[t - 15], 7) ^ rot(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = rot(W[t - 2], 17) ^ rot(W[t - 2], 19) ^ (W[t - 2] >>> 10);
-      W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0;
-    }
-    var a = H[0], b = H[1], cc = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
-    for (t = 0; t < 64; t++) {
-      var T1 = (h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + W[t]) | 0;
-      var T2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & cc) ^ (b & cc))) | 0;
-      h = g; g = f; f = e; e = (d + T1) | 0; d = cc; cc = b; b = a; a = (T1 + T2) | 0;
-    }
-    H = [(H[0] + a) | 0, (H[1] + b) | 0, (H[2] + cc) | 0, (H[3] + d) | 0, (H[4] + e) | 0, (H[5] + f) | 0, (H[6] + g) | 0, (H[7] + h) | 0];
-  }
-  return H.map(function (x) { return ('0000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
-}
 
 /* One request in, one answer out. */
 export function answer(db, body) {

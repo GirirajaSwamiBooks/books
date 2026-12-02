@@ -1,7 +1,7 @@
 /* node test/browser.js — the real page in a browser against Code.gs (via the stand-in). Needs Playwright. */
 import { createRequire } from 'module';
 import fs from 'fs'; import path from 'path'; import os from 'os'; import { fileURLToPath } from 'url';
-import { db as makeDb } from './testdb.js';
+import { db as makeDb, googleToken } from './testdb.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public'), API = 'http://app.test/api';
 const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdirSync(OUT, { recursive: true });
@@ -9,14 +9,21 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
   const g = makeDb(), t = [], errors = [];
   const ok = (n, c) => t.push([n, !!c]);
   const browser = await chromium.launch();
-  async function open(w, phone) {
+  async function open(w, phone, email, name) {
     const ctx = await browser.newContext(Object.assign({ viewport: { width: w, height: phone ? 844 : 950 } }, phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { deviceScaleFactor: 1 }));
+    await ctx.addInitScript(tok => { window.__TOKEN = tok; }, await googleToken(email || 'gita@gmail.com', name || 'Gita'));
     const page = await ctx.newPage();
     page.on('pageerror', e => errors.push(e.message));
     const REAL = process.env.REAL;
+    // A stand-in for Google's sign-in button: pressing it signs in with the test token.
+    const FAKE_GSI = `window.google = { accounts: { id: { initialize(o){ window.__gsi = o; }, disableAutoSelect(){},
+      renderButton(el){ el.innerHTML = '<button id="fakeGsi" style="padding:10px 22px;border-radius:20px;background:#1a73e8;color:#fff;border:0;font-weight:600">Sign in with Google</button>';
+        el.querySelector('button').onclick = () => window.__gsi.callback({ credential: window.__TOKEN }); } } } };`;
+    if (REAL) await page.route(/accounts\.google\.com\/gsi/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: FAKE_GSI }));
     if (!REAL) await page.route('**/*', async route => {
       const u = route.request().url();
-      if (u.startsWith(API)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(g.ask(route.request().postData() || '{}')) });
+      if (/accounts\.google\.com\/gsi/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: FAKE_GSI });
+      if (u.startsWith(API)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(await g.askAsync(route.request().postData() || '{}')) });
       if (u.startsWith('http://app.test/')) {
         const rel = new URL(u).pathname.slice(1) || 'index.html';
         const f = path.join(ROOT, rel);
@@ -34,31 +41,30 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     // First visit on a phone: create the first login, set everything up through the screens.
     let pg = await open(390, true);
     await pg.goto((process.env.REAL || 'http://app.test') + '/index.html'); await wait(500);
-    ok('first visit asks for the first login', await pg.isVisible('text=Create the first login'));
+    ok('first visit offers to set up the app with Google', await pg.isVisible('text=Sign in with Google to set up the app'));
     await shot(pg, 'p-first-login');
-    await pg.fill('[name=name]', 'Gita'); await pg.fill('[name=login]', 'gita'); await pg.fill('[name=password]', 'abcd'); await pg.fill('[name=again]', 'abcd');
-    await pg.click('text=Create login'); await wait(500);
+    await pg.click('#fakeGsi'); await wait(600);
     ok('the app opens', await pg.isVisible('#main'));
     await shot(pg, 'p-home-empty');
     // books
     await pg.evaluate(() => location.hash = '#/books'); await wait(200);
     for (const [ti, la, pr] of [['Bhagavad Gita As It Is', 'English', 350], ['Bhagavad Gita As It Is', 'Hindi', 300], ['Science of Self Realization', 'English', 150]]) {
-      await pg.click('text=＋ Add a Book'); await pg.fill('.modal [name=title]', ti); await pg.fill('.modal [name=lang]', la); await pg.fill('.modal [name=price]', String(pr)); await pg.click('.modal .ok'); await wait(250);
+      await pg.click('text=＋ Add a Book'); await wait(200); await pg.fill('.modal [name=title]', ti); await pg.fill('.modal [name=lang]', la); await pg.fill('.modal [name=price]', String(pr)); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached' });
     }
     await pg.click('text=＋ Add several'); await pg.fill('.modal [name=list]', 'Coming Back, English, 80\nBeyond Birth and Death, Tamil, 60\nKrishna Book Vol 1, English, 1200');
-    await pg.selectOption('.modal [name=cat]', 'Small Books'); await pg.click('.modal .ok'); await wait(400);
+    await pg.selectOption('.modal [name=cat]', 'Small Books'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached' });
     ok('six books', await pg.evaluate(() => S.books.length) === 6);
     await shot(pg, 'p-books');
     // region + event
     await pg.evaluate(() => location.hash = '#/'); await wait(200);
-    await pg.click('text=＋ Add Region'); await pg.fill('.modal [name=name]', 'South India'); await pg.click('.modal .ok'); await wait(300);
+    await pg.click('text=＋ Add Region'); await pg.fill('.modal [name=name]', 'South India'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('region page opens', await pg.evaluate(() => location.hash.startsWith('#/region/')));
     await pg.click('[data-act=stock][data-kind=add]'); await wait(200);
     await pg.evaluate(() => document.querySelectorAll('.modal .step input').forEach((i, n) => i.value = [40, 20, 30, 50, 25, 6][n]));
     await pg.fill('.modal [name=note]', 'From the printer');
     await shot(pg, 'p-addstock');
-    await pg.click('.modal .ok'); await wait(300);
-    await pg.click('text=＋ Add Event'); await pg.fill('.modal [name=name]', 'Chennai Book Fair'); await pg.fill('.modal [name=start]', '2026-12-05'); await pg.click('.modal .ok'); await wait(300);
+    await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
+    await pg.click('text=＋ Add Event'); await pg.fill('.modal [name=name]', 'Chennai Book Fair'); await pg.fill('.modal [name=start]', '2026-12-05'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('event page opens', await pg.evaluate(() => location.hash.startsWith('#/event/')));
     await pg.click('[data-act=stock][data-kind=transfer]'); await wait(200);
     await pg.evaluate(() => document.querySelectorAll('.modal [name=from]')[0].value);
@@ -66,26 +72,26 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => { const f = document.querySelector('.modal [name=from]'); f.value = 'R1'; f.dispatchEvent(new Event('change')); const t = document.querySelector('.modal [name=to]'); t.value = 'E1'; });
     await pg.evaluate(() => document.querySelectorAll('.modal [data-all]').forEach((b, n) => { if (n < 4) b.click(); }));
     await shot(pg, 'p-transfer');
-    await pg.click('.modal .ok'); await wait(300);
+    await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('books arrived at the event', await pg.evaluate(() => (D.stock.E1 || {}).B1 === 40));
     // sell one
     await pg.click('.card [data-act=sell][data-book=B1]'); await wait(200);
     await pg.click('.modal [data-st="1"]');
     await shot(pg, 'p-sell');
-    await pg.click('.modal .ok'); await wait(300);
+    await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('sold 2', await pg.evaluate(() => S.sales.length === 1 && S.sales[0].qty === 2 && S.sales[0].amount === 700));
     // multiple sale, pending
     await pg.click('text=＋ Multiple Book Sale'); await wait(200);
     await pg.evaluate(() => { const q = document.querySelectorAll('.modal .step input'); q[1].value = 1; q[2].value = 3; q[2].dispatchEvent(new Event('input', { bubbles: true })); });
     await pg.click('.modal .chips >> text=UPI'); await pg.click('.modal >> text=Still to be paid');
-    await pg.click('.modal .ok'); await wait(300);
+    await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('a pending sale needs a name', await pg.isVisible('.modal .err'));
-    await pg.fill('.modal [name=buyer]', 'Ramesh'); await pg.click('.modal .ok'); await wait(300);
+    await pg.fill('.modal [name=buyer]', 'Ramesh'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('pending sale saved', await pg.evaluate(() => S.sales.some(s => s.status === 'pending' && s.buyer === 'Ramesh')));
     // donation
-    await pg.click('.card.don'); await pg.fill('.modal [name=amt]', '501'); await pg.click('.modal .ok'); await wait(300);
+    await pg.click('.card.don'); await pg.fill('.modal [name=amt]', '501'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     // expense
-    await pg.click('[data-act=addExpense]'); await pg.fill('.modal [name=amount]', '1200'); await pg.fill('.modal [name=desc]', 'Stall rent'); await pg.selectOption('.modal [name=cat]', 'Venue'); await pg.click('.modal .ok'); await wait(300);
+    await pg.click('[data-act=addExpense]'); await pg.fill('.modal [name=amount]', '1200'); await pg.fill('.modal [name=desc]', 'Stall rent'); await pg.selectOption('.modal [name=cat]', 'Venue'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('expense saved at the event', await pg.evaluate(() => S.expenses.length === 1 && S.expenses[0].place === 'E1'));
     await shot(pg, 'p-event');
     ok('390px: event page fits', await fits(pg));
@@ -104,12 +110,17 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.context().close();
 
     // Computer
+    // Someone not on the list
+    pg = await open(1280, false, 'stranger@gmail.com', 'Stranger');
+    await pg.goto((process.env.REAL || 'http://app.test') + '/index.html'); await wait(500);
+    await pg.click('#fakeGsi'); await wait(500);
+    ok('someone not on the list is told to ask to be added', await pg.isVisible('text=isn\u2019t on the list'));
+    await shot(pg, 'c-not-listed');
+    await pg.context().close();
     pg = await open(1280, false);
     await pg.goto((process.env.REAL || 'http://app.test') + '/index.html'); await wait(500);
     await shot(pg, 'c-signin');
-    await pg.fill('[name=login]', 'gita'); await pg.fill('[name=password]', 'wrong'); await pg.click('#siForm button[type=submit]'); await wait(300);
-    ok('wrong password message', await pg.isVisible('#siForm .err'));
-    await pg.fill('[name=password]', 'abcd'); await pg.click('#siForm button[type=submit]'); await wait(600);
+    await pg.click('#fakeGsi'); await wait(700);
     ok('computer signs in', await pg.evaluate(() => !!S));
     await shot(pg, 'c-home');
     ok('1280px: home fits', await fits(pg));
@@ -117,7 +128,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await shot(pg, 'c-event');
     ok('1280px: event fits', await fits(pg));
     ok('totals: collections ₹700 + ₹501, ₹750 to come, expenses ₹1,200', await pg.evaluate(() => { const x = document.querySelector('.totals').textContent; return x.includes('₹1,201') && x.includes('₹750 still to come') && x.includes('₹1,200'); }));
-    await pg.click('[data-act=markPaid]'); await pg.click('.modal .ok'); await wait(300);
+    await pg.click('[data-act=markPaid]'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('mark paid', await pg.evaluate(() => !S.sales.some(s => s.status === 'pending')));
     await pg.click('[data-act=editSale] >> nth=0'); await wait(200);
     await shot(pg, 'c-editsale');
@@ -129,7 +140,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => location.hash = '#/expenses'); await wait(300);
     await shot(pg, 'c-expenses');
     await pg.evaluate(() => location.hash = '#/people'); await wait(200);
-    await pg.click('text=＋ Add a Person'); await pg.fill('.modal [name=name]', 'Hari'); await pg.fill('.modal [name=login]', 'hari'); await pg.fill('.modal [name=password]', 'hari1'); await pg.click('.modal .ok'); await wait(300);
+    await pg.click('text=＋ Add a Person'); await pg.fill('.modal [name=name]', 'Hari'); await pg.fill('.modal [name=email]', 'hari@gmail.com'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('person added', await pg.evaluate(() => S.people.length === 2));
     await shot(pg, 'c-people');
     await pg.evaluate(() => location.hash = '#/log'); await wait(500);

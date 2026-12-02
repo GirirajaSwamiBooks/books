@@ -1,22 +1,34 @@
 /* node test/server.js — checks the app's rules (server/app.js) on a real SQLite database. */
-import { db as makeDb } from './testdb.js';
+import { db as makeDb, googleToken, CLIENT_ID, JWKS } from './testdb.js';
+import { verifyGoogle } from '../server/auth.js';
 const db = makeDb();
 const t = [];
 const ask = b => JSON.parse(JSON.stringify(db.ask(b)));
 const ok = (name, cond, extra) => t.push([name + (extra ? ' (' + extra + ')' : ''), !!cond]);
 
 let r = ask({ action: 'hello' });
-ok('a new Sheet asks for the first login', r.ok && r.needsFirstPerson, JSON.stringify(r));
+ok('a new app asks for the first person', r.ok && r.needsFirstPerson, JSON.stringify(r));
 
-r = ask({ action: 'firstPerson', name: 'Gita', login: ' Gita ', password: 'abcd' });
-ok('first login made', r.ok && r.token);
+ok('hello tells the page the Google client id', r.googleClientId === CLIENT_ID);
+// Google sign-in checks (auth.js)
+const bad = async (n, tokP, aud) => { let e = ''; try { await verifyGoogle(await tokP, aud === undefined ? CLIENT_ID : aud, { jwks: JWKS }); } catch (x) { e = x.message; } ok('refused: ' + n, !!e, e); };
+await bad('another app\'s token', googleToken('a@x.com', 'A', { aud: 'other' }));
+await bad('an expired token', googleToken('a@x.com', 'A', { exp: 1000 }));
+await bad('not from Google', googleToken('a@x.com', 'A', { iss: 'evil.com' }));
+await bad('an unconfirmed email', googleToken('a@x.com', 'A', { email_verified: false }));
+await bad('a forged signature', googleToken('a@x.com', 'A').then(t => t.slice(0, -6) + 'AAAAAA'));
+await bad('no client id set up', googleToken('a@x.com', 'A'), '');
+ok('a good token passes', (await verifyGoogle(await googleToken('Gita@Gmail.com', 'Gita'), CLIENT_ID, { jwks: JWKS })).email === 'gita@gmail.com');
+ok('a made-up "verified" from outside is ignored', !ask({ action: 'firstPerson', verified: { email: 'x@y.com', name: 'X' } }).ok);
+r = ask({ action: 'firstPerson', idToken: await db.google('Gita@gmail.com', 'Gita') });
+ok('the first Google sign-in sets up the app', r.ok && r.token, r.error);
 const tok = r.token;
-ok('a second first login is refused', !ask({ action: 'firstPerson', name: 'X', login: 'x', password: 'abcd' }).ok);
-ok('wrong password refused', !ask({ action: 'signIn', login: 'gita', password: 'nope' }).ok);
-r = ask({ action: 'signIn', login: 'GITA', password: 'abcd' });
-ok('sign in works, login ignores capitals', r.ok && r.token);
+ok('a second set-up is refused', !ask({ action: 'firstPerson', idToken: await db.google('other@gmail.com', 'O') }).ok);
+r = ask({ action: 'signIn', idToken: await db.google('stranger@gmail.com', 'S') });
+ok('someone not on the list is refused, kindly', !r.ok && /isn.t on the list/.test(r.error), r.error);
+r = ask({ action: 'signIn', idToken: await db.google('gita@gmail.com', 'Gita') });
+ok('sign in works', r.ok && r.token);
 ok('no token, no data', ask({ action: 'state' }).signedOut);
-ok('password is not kept as typed', !JSON.stringify(db.exec('SELECT * FROM rec')).includes('abcd'));
 const A = (action, d) => ask(Object.assign({ action, token: tok }, d));
 
 r = A('saveBook', { book: { title: 'Gita Book', lang: 'English', cat: 'Big Books', price: 350 } });
@@ -61,13 +73,14 @@ const E2 = A('saveEvent', { name: 'Empty', region: R1 }).id;
 ok('can delete an unused event', A('deletePlace', { id: E2 }).state.events.length === 1);
 ok('close event stops sales', A('saveEvent', { id: E1, name: 'Fair', region: R1, closed: true }).ok && !A('sell', { place: E1, lines: [{ book: B1, qty: 1, price: 1 }], pay: 'Cash' }).ok);
 A('saveEvent', { id: E1, name: 'Fair', region: R1, closed: false });
-ok('add person', A('addPerson', { name: 'Hari', login: 'hari', password: 'pass1' }).ok);
-ok('taken login refused', !A('addPerson', { name: 'H', login: 'HARI', password: 'pass1' }).ok);
-const tokH = ask({ action: 'signIn', login: 'hari', password: 'pass1' }).token;
-ok('new person signs in and sees everything', ask({ action: 'state', token: tokH }).state.books.length === 3);
-ok('cannot remove yourself', !A('removePerson', { login: 'gita' }).ok);
-ok('remove person', A('removePerson', { login: 'hari' }).ok && ask({ action: 'state', token: tokH }).signedOut);
-ok('set password', A('setPassword', { password: 'newpw' }).ok && ask({ action: 'signIn', login: 'gita', password: 'newpw' }).ok);
+ok('add person', A('addPerson', { name: 'Hari', email: 'Hari@Gmail.com' }).ok);
+ok('a person needs a real email', !A('addPerson', { name: 'H', email: 'hari' }).ok);
+ok('the same person twice is refused', !A('addPerson', { name: 'H', email: 'hari@gmail.com' }).ok);
+const tokH = ask({ action: 'signIn', idToken: await db.google('hari@gmail.com', 'Hari D') }).token;
+ok('the new person signs in and sees everything', ask({ action: 'state', token: tokH }).state.books.length === 3);
+ok('cannot remove yourself', !A('removePerson', { login: 'gita@gmail.com' }).ok);
+ok('remove person', A('removePerson', { login: 'hari@gmail.com' }).ok && ask({ action: 'state', token: tokH }).signedOut);
+ok('…and they can\'t sign in again', !ask({ action: 'signIn', idToken: await db.google('hari@gmail.com', 'Hari D') }).ok);
 ok('settings', A('saveSettings', { settings: { appName: 'My Books', payTypes: 'Cash\nUPI' } }).state.settings.appName === 'My Books');
 ok('version moves on each change', A('ver').ver > 10);
 const log = A('log').log;
@@ -79,7 +92,7 @@ r = ask({ action: 'sheetExport', code, since: -1, sheetUrl: 'https://docs.google
 const names = (r.tables || []).map(x => x.name);
 ok('the spreadsheet gets its tabs', r.ok && names.join() === 'Summary,Sales,Expenses,Stock on Hand,Stock Moves,Books,Regions & Events,People,Activity Log', names.join());
 ok('…with the sales in rupees', r.tables[1].rows.some(x => x[4] === 'Donation' && x[8] === 101));
-ok('…and no passwords', !JSON.stringify(r.tables).includes('$'));
+ok('…and the People tab lists Google accounts', r.tables[7].rows[1][1] === 'gita@gmail.com');
 ok('…stock on hand per place', r.tables[3].rows[1][3] === 9 && r.tables[3].rows[1][5] === 3, JSON.stringify(r.tables[3].rows.slice(0, 3)));
 ok('nothing new, nothing sent', ask({ action: 'sheetExport', code, since: r.ver }).same === true);
 ok('the app learns the spreadsheet address', A('state').state.sheetUrl === 'https://docs.google.com/spreadsheets/d/abc');

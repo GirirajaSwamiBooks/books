@@ -3,7 +3,7 @@ const vm = require('vm'), fs = require('fs'), path = require('path');
 (async () => {
   const { db } = await import('./testdb.js');
   const g = db(); const ask = b => g.ask(b);
-  const tok = ask({ action: 'firstPerson', name: 'G', login: 'g', password: 'abcd' }).token;
+  const tok = ask({ action: 'firstPerson', idToken: await g.google('g@gmail.com', 'G') }).token;
   ask({ action: 'saveBook', token: tok, book: { title: '=Odd title', lang: 'English', price: 100 } });
   const code = ask({ action: 'sheetInfo', token: tok }).linkCode;
   const sheets = new Map(), props = {}; let fetches = 0;
