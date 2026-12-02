@@ -200,10 +200,11 @@ textarea.in{min-height:90px;resize:vertical}
   body.nav-open #nav{transform:none}
   body.nav-open #navShade{display:block;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:29}
   #wrap{margin-left:0}
-  #menuBtn{display:inline-flex;position:absolute;left:10px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:var(--ink);font-size:22px;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
-  #hdr{position:relative;grid-template-columns:52px 1fr 52px;padding:10px 10px 10px;gap:8px}
+  /* Phones: both pictures stay in the top row; the ☰ and the status share a row underneath (as in the main app). */
+  #menuBtn{display:inline-flex;position:absolute;left:10px;bottom:8px;width:40px;height:40px;border-radius:50%;border:0;background:#fff;color:var(--ink);font-size:22px;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
+  #hdr{position:relative;grid-template-columns:52px 1fr 52px;padding:10px 10px 56px;gap:8px}
+  #hdr .bar{position:absolute;left:60px;right:60px;bottom:16px;margin:0}
   #hdr .pic{width:50px;height:58px;border-radius:10px}
-  #hdr .pic.l{visibility:hidden}
   #hdr h1{font-size:22px}
   #hdr .where{font-size:11px}
   main{padding:12px 12px 60px}
