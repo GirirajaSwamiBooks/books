@@ -6,7 +6,7 @@ window.APP_CONFIG = {
 
   // The app's server on Cloudflare, ending in /api. For example:
   //   'https://book-sales.yourname.workers.dev/api'
-  SERVER_URL: 'https://book-sales.girirajaswamibooks.workers.dev//api',
+  SERVER_URL: 'https://book-sales.girirajaswamibooks.workers.dev/api',
 
   // The two pictures in the header. Put your own pictures in the
   // public folder of the GitHub repository and write their file names here (for example 'guru.jpg').
