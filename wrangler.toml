@@ -16,4 +16,4 @@ new_sqlite_classes = ["Records"]
 
 # Google sign-in: paste your OAuth Client ID between the quotes (see SETUP.md, Part B).
 [vars]
-GOOGLE_CLIENT_ID = ""
+GOOGLE_CLIENT_ID = "804404330784-nh6jgg410n2aqju7qvep70iq7fiev0r9.apps.googleusercontent.com"
