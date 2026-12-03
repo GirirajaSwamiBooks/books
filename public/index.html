@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Phones: don't turn email addresses (or numbers) into "write an email" / "call" links. -->
+<meta name="format-detection" content="telephone=no, email=no, address=no, date=no">
 <title>Book Sales</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1031,6 +1033,8 @@ async function showSignIn(){
   const draw = () => {
     google.accounts.id.initialize({ client_id: hello.googleClientId, callback: signedIn, auto_select: false });
     google.accounts.id.renderButton($('#gsiBtn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', width: Math.min(320, $('#gsiBtn').clientWidth || 300) });
+    // Google's own account picker too (on phones it slides up from the bottom), as in the main app.
+    try { google.accounts.id.prompt(); } catch (x) {}
   };
   if (window.google && google.accounts) return draw();
   const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;

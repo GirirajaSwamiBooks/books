@@ -16,7 +16,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     page.on('pageerror', e => errors.push(e.message));
     const REAL = process.env.REAL;
     // A stand-in for Google's sign-in button: pressing it signs in with the test token.
-    const FAKE_GSI = `window.google = { accounts: { id: { initialize(o){ window.__gsi = o; }, disableAutoSelect(){},
+    const FAKE_GSI = `window.google = { accounts: { id: { initialize(o){ window.__gsi = o; }, disableAutoSelect(){}, prompt(){ window.__prompted = true; },
       renderButton(el){ el.innerHTML = '<button id="fakeGsi" style="padding:10px 22px;border-radius:20px;background:#1a73e8;color:#fff;border:0;font-weight:600">Sign in with Google</button>';
         el.querySelector('button').onclick = () => window.__gsi.callback({ credential: window.__TOKEN }); } } } };`;
     // The screens come from public/ (as GitHub Pages serves them); the server is either
@@ -49,6 +49,8 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     let pg = await open(390, true);
     await pg.goto('http://app.test/index.html'); await wait(500);
     ok('first visit offers to set up the app with Google', await pg.isVisible('text=Sign in with Google to set up the app'));
+    ok('Google\u2019s account picker is offered too', await pg.evaluate(() => window.__prompted === true));
+    ok('phones won\u2019t turn emails into mail links', await pg.evaluate(() => /email=no/.test(document.querySelector('meta[name=format-detection]').content)));
     await shot(pg, 'p-first-login');
     await pg.click('#fakeGsi'); await wait(600);
     ok('the app opens', await pg.isVisible('#main'));
