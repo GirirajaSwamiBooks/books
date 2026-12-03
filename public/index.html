@@ -645,7 +645,7 @@ async function loadLog(){
 /* Everything done in the app, newest first, by day. Delete undoes an entry
    (a stock change of several books can also be undone one line at a time). */
 function pgLog(){
-  const body = '<p class="lhint">Everything done in the app is listed here. <b>Delete</b> undoes it, so please use it with care.</p>' +
+  const body = '<p class="lhint">Everything done in the app is listed here. <b>Delete</b> undoes it (if there is nothing left to undo, it takes the line out of the log), so please use it with care.</p>' +
     '<input class="in" type="search" id="logQ" placeholder="Search: a title, a place, a name" value="' + esc(LOGQ) + '" style="margin-bottom:6px">' +
     '<div id="logList">' + logList() + '</div>';
   return crumbs(null) + '<div class="grid">' + panel('Activity Log', body, { full: true, tools: '<button class="btn sm" data-act="reloadLog">↻ Refresh</button>' }) + '</div>';
@@ -678,7 +678,8 @@ function logList(){
         (open ? '<div class="lparts">' + parts.map(p => '<div class="lpart' + (p.undone || l.undone ? ' undone' : '') + '"><span>' + esc(p.text) + '</span>' +
           (p.undone || l.undone ? '<span class="tag closed">Undone</span>' : l.can && left > 1 ? '<button type="button" class="btn red sm" data-act="logDelPart" data-id="' + l.id + '" data-part="' + p.id + '">Delete</button>' : '') +
           '</div>').join('') + '</div>' : '') : '') +
-      '</div>' + (l.can ? '<button type="button" class="btn red sm" data-act="logDel" data-id="' + l.id + '">' + (left > 1 ? 'Delete all' : 'Delete') + '</button>' : '') + '</div>';
+      '</div>' + (l.can ? '<button type="button" class="btn red sm" data-act="logDel" data-id="' + l.id + '">' + (left > 1 ? 'Delete all' : 'Delete') + '</button>'
+        : '<button type="button" class="btn red sm" data-act="logRm" data-id="' + l.id + '">Delete</button>') + '</div>';
   });
   h += '</div>';
   if (all.length > shown.length) h += '<div class="more"><button type="button" class="btn sm" data-act="logMore">Show older (' + (all.length - shown.length) + ' more)</button></div>';
@@ -965,6 +966,13 @@ document.addEventListener('click', async e => {
         if (part) LOGOPEN.add(id);
         await call('undoLog', { id, part: part ? part.id : '' });
         return toast('Undone');
+      }
+      case 'logRm': {
+        const l = LOG.find(x => x.id === id);
+        if (!await sure('Take this line out of the Activity Log?', '<b>' + esc(l.what) + '</b><br><br>' + (l.undone ? 'It was already undone. ' : 'There is nothing in the app to undo for it. ') + 'Only the line goes; nothing else changes.', 'Delete')) return;
+        await call('removeLog', { id });
+        LOGSTALE = true; loadLog();
+        return toast('Line deleted');
       }
       case 'deleteBook': {
         const bk = D.books[id];

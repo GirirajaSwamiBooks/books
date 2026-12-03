@@ -177,6 +177,11 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await shot(pg, 'c-log-search');
     await pg.click('.logrow:has-text("Deleted an expense") [data-act=logDel]'); await wait(200); await pg.click('.modal .ok'); await wait(800);
     ok('log: …and it can be brought back', await pg.evaluate(() => S.expenses.length === 1));
+    ok('log: every entry has a Delete button', await pg.evaluate(() => [...document.querySelectorAll('#logList .logrow')].every(r => r.querySelector(':scope > button.red'))));
+    await pg.click('.logrow.undone:has-text("Deleted an expense: Stall rent") [data-act=logRm]'); await wait(200);
+    ok('log: deleting an undone entry asks to take the line out', await pg.isVisible('.modal >> text=Only the line goes'));
+    await pg.click('.modal .ok'); await wait(900);
+    ok('log: …and the line is gone, the expense stays', await pg.evaluate(() => S.expenses.length === 1) && !(await pg.isVisible('.logrow:has-text("Deleted an expense: Stall rent")')));
     await pg.fill('#logQ', ''); await wait(100);
     // deleting a book where it lives
     await pg.evaluate(() => location.hash = '#/books'); await wait(200);

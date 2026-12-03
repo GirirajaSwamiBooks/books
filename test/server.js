@@ -188,7 +188,27 @@ r = U(entry(/^Added Hari/));
 ok('"added a person" can be undone', r.ok && !r.state.people.some(p => p.login === 'hari@gmail.com'), r.error);
 r = U(entry(/^Changed settings: app name/));
 ok('a settings change can be undone', r.ok && r.state.settings.appName === 'Book Sales' && r.state.settings.payTypes.startsWith('Cash\nUPI\nCard'), r.error);
-ok('entries from before this change have no button', L().every(e => e.id || !e.can));
+ok('every entry has an id', L().every(e => e.id));
+// Every entry has a Delete: it undoes, or (nothing left to undo) takes the line out
+let se = entry(/^Set up the app/);
+ok('the set-up entry can’t be undone…', se && !se.can);
+ok('…but its line can be taken out', A('removeLog', { id: se.id }).ok && !entry(/^Set up the app/));
+const und = L().find(e => e.undone);
+ok('an undone entry’s line can be taken out', A('removeLog', { id: und.id }).ok && !L().some(e => e.id === und.id));
+ok('an entry that can still be undone isn’t just taken out', /still be undone/.test(A('removeLog', { id: L().find(e => e.can).id }).error));
+// Older entries (written before Delete existed) get ids and, where the app can tell, a real undo
+const Bold = A('saveBook', { book: { title: 'Old Book', lang: 'Tamil', price: 40 } }).id;
+const Rold = A('saveRegion', { name: 'Old Region' }).id;
+db.exec("DELETE FROM rec WHERE tab = 'Activity Log' AND data LIKE '%Old %'");
+db.exec("INSERT INTO rec (tab, data) VALUES ('Activity Log', ?)", JSON.stringify({ when: '2026-12-02 21:00', by: 'Gita', what: 'Added the book Old Book (Tamil) at ₹40' }));
+db.exec("INSERT INTO rec (tab, data) VALUES ('Activity Log', ?)", JSON.stringify({ when: '2026-12-02 21:01', by: 'Gita', what: 'Added the region Old Region' }));
+db.exec("INSERT INTO rec (tab, data) VALUES ('Activity Log', ?)", JSON.stringify({ when: '2026-12-02 21:02', by: 'Gita', what: 'Sold at Somewhere: 1 × X for ₹1 (Cash)' }));
+let ob = entry(/^Added the book Old Book/), orr = entry(/^Added the region Old Region/), os = entry(/^Sold at Somewhere/);
+ok('older entries get an id', ob.id && orr.id && os.id);
+ok('an older "added a book" entry can be undone', ob.can && U(ob).ok && !st().books.some(b => b.id === Bold));
+ok('an older "added a region" entry can be undone', orr.can && U(orr).ok && !st().regions.some(x => x.id === Rold));
+ok('an older entry the app can’t trace can be taken out', !os.can && A('removeLog', { id: os.id }).ok && !entry(/^Sold at Somewhere/));
+
 ok('sign out ends the session', A('signOut').ok && A('state').signedOut);
 t.forEach(([n, k]) => console.log((k ? 'PASS ' : 'FAIL ') + n));
 if (t.some(x => !x[1])) process.exitCode = 1;

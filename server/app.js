@@ -88,6 +88,8 @@ var ACTIONS = {
 
   state: function (r) { return { ok: true, state: state_(r.me) }; },
   log: function () {
+    // Entries from before Delete existed get an id now, so they can have a Delete button too.
+    rows_('Activity Log').filter(function (x) { return !x.id; }).forEach(function (x) { x.id = nextId_('Activity Log', 'A'); put_('Activity Log', x); });
     var all = rows_('Activity Log'), out = [];
     var flips = lastFlips_();
     for (var i = all.length - 1; i >= Math.max(0, all.length - 3000); i--) out.push(logView_(all[i], flips));
@@ -97,7 +99,7 @@ var ACTIONS = {
   undoLog: function (r) {
     var e = find_('Activity Log', r.id);
     if (!e) throw new Error('That entry is gone.');
-    var u = undoOf_(e), k = u && UNDO_[u.t];
+    var x = entryUndo_(e), u = x && x.u, k = x && x.k;
     if (!k) throw new Error('This entry can\u2019t be undone.');
     if (r.part) {
       if (u.t !== 'moves' || u.ids.indexOf(String(r.part)) < 0) throw new Error('That line is gone.');
@@ -105,7 +107,7 @@ var ACTIONS = {
       return;
     }
     if (k.kind !== 'edit') {
-      if (isDone_(e, u, k, lastFlips_())) throw new Error('This was already undone.');
+      if (isDone_(e, x, lastFlips_())) throw new Error('This was already undone.');
       k.run(u, r.me.name, e);
       return;
     }
@@ -122,6 +124,16 @@ var ACTIONS = {
     e = find_('Activity Log', r.id);
     e.undone = 'yes'; e.undoneBy = r.me.name; e.undoneAt = now_(); put_('Activity Log', e);
     if (u.of) { var o = find_('Activity Log', u.of); if (o) { o.undone = ''; o.undoneBy = ''; o.undoneAt = ''; put_('Activity Log', o); } }
+  },
+
+  // Delete on an entry with nothing left to undo (already undone, the app's set-up, a new link
+  // code, or an old entry the app can't trace): the line is taken out of the Activity Log.
+  removeLog: function (r) {
+    var e = find_('Activity Log', r.id);
+    if (!e) throw new Error('That entry is gone.');
+    var x = entryUndo_(e);
+    if (x && !isDone_(e, x, lastFlips_())) throw new Error('This entry can still be undone: use its Delete button for that.');
+    del_('Activity Log', e._row);
   },
 
   /* --- people --- */
@@ -475,20 +487,48 @@ var UNDO_ = {
    would bring back an older copy of it). Stock lines are exact, so not those. */
 function lastFlips_() {
   var m = {};
-  rows_('Activity Log').forEach(function (x) { var u = undoOf_(x), k = u && UNDO_[u.t]; if (k && k.kind !== 'edit' && u.t.indexOf('moves') < 0) m[x.key] = x.id; });
+  rows_('Activity Log').forEach(function (e) { var x = entryUndo_(e); if (x && x.k.kind !== 'edit' && x.u.t.indexOf('moves') < 0) m[x.key] = e.id; });
   return m;
 }
-function isDone_(e, u, k, flips) {
-  if (k.kind === 'edit') return e.undone === 'yes';
-  return !!k.done(u) || (k.kind === 'del' && u.t !== 'moves-del' && flips[e.key] !== e.id);
+function isDone_(e, x, flips) {
+  if (x.k.kind === 'edit') return e.undone === 'yes';
+  return !!x.k.done(x.u) || (x.k.kind === 'del' && x.u.t !== 'moves-del' && flips[x.key] !== e.id);
+}
+// How to undo an entry: what it carries, or for an older entry, worked out from its words.
+function entryUndo_(e) {
+  var u = undoOf_(e), key = e.key;
+  if (!u) { var g = infer_(e); if (g) { u = g.u; key = g.key; } }
+  return u && UNDO_[u.t] ? { u: u, k: UNDO_[u.t], key: key } : null;
+}
+function infer_(e) {
+  var w = String(e.what || ''), m, hits;
+  if (w.indexOf('Added the book ') === 0) {
+    hits = rows_('Books').filter(function (b) { return w.indexOf('Added the book ' + b.title + (b.lang ? ' (' + b.lang + ')' : '') + ' at ₹') === 0; });
+    return hits.length === 1 ? { u: { t: 'book-add', id: hits[0].id }, key: hits[0].id } : null;
+  }
+  if (w.indexOf('Added the region ') === 0) {
+    hits = rows_('Regions').filter(function (x) { return w === 'Added the region ' + x.name; });
+    return hits.length === 1 ? { u: { t: 'place-add', id: hits[0].id }, key: hits[0].id } : null;
+  }
+  if (w.indexOf('Added the event ') === 0) {
+    var places = placeMap_();
+    hits = rows_('Events').filter(function (x) { return w === 'Added the event ' + x.name + ' in ' + (places[x.region] || {}).name; });
+    return hits.length === 1 ? { u: { t: 'place-add', id: hits[0].id }, key: hits[0].id } : null;
+  }
+  if ((m = /^(Added|Removed) .+ \(([^()\s]+@[^()\s]+)\)$/.exec(w))) {
+    var login = m[2].toLowerCase();
+    if (!rows_('People').some(function (p) { return p.login === login; })) return null;
+    return { u: { t: m[1] === 'Added' ? 'person-add' : 'person-del', login: login }, key: 'P:' + login };
+  }
+  return null;
 }
 
-// What the Activity Log page shows for one entry.
+// What the Activity Log page shows for one entry: can = Delete undoes it; otherwise Delete takes the line out.
 function logView_(e, flips) {
   var o = { id: e.id, when: e.when, by: e.by, what: e.what };
-  var u = undoOf_(e), k = u && UNDO_[u.t];
+  var x = entryUndo_(e), u = x && x.u, k = x && x.k;
   if (!k) return o;
-  o.undone = isDone_(e, u, k, flips);
+  o.undone = isDone_(e, x, flips);
   if (o.undone && k.kind === 'edit' && e.undoneBy) o.undoneBy = e.undoneBy;
   o.can = !o.undone;
   if (u.t === 'moves' && u.ids.length > 1) {
