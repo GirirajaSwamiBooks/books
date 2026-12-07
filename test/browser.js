@@ -76,6 +76,8 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.click('text=＋ Add Region'); await pg.fill('.modal [name=name]', 'South India'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('region page opens', await pg.evaluate(() => location.hash.startsWith('#/region/')));
     await pg.click('[data-act=stock][data-kind=add]'); await wait(200);
+    ok('add stock: boxes start empty, with a grey 0', await pg.evaluate(() => { const i = document.querySelector('.modal [name=q_B1]'); return i.value === '' && i.placeholder === '0'; }));
+    ok('add stock: the note is called Note', await pg.isVisible('.modal >> text=Note (optional)'));
     await pg.evaluate(() => Object.entries({ B1: 40, B2: 20, B3: 30, B4: 50, B5: 25, B6: 6 }).forEach(([b, n]) => document.querySelector('.modal [name=q_' + b + ']').value = n));
     await pg.fill('.modal [name=note]', 'From the printer');
     await shot(pg, 'p-addstock');
@@ -86,6 +88,16 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => document.querySelectorAll('.modal [name=from]')[0].value);
     // transfer from the region into the event
     await pg.evaluate(() => { const f = document.querySelector('.modal [name=from]'); f.value = 'R1'; f.dispatchEvent(new Event('change')); const t = document.querySelector('.modal [name=to]'); t.value = 'E1'; });
+    ok('transfer: From and To are search boxes showing the places', await pg.evaluate(() => { const b = [...document.querySelectorAll('.modal .pp-in')].map(i => i.value); return b.length === 2 && b[0] === 'South India (region stock)' && b[1] === 'Chennai Book Fair'; }));
+    await pg.locator('.modal .pp-in').nth(1).tap(); await wait(150);
+    ok('phone: a search list opens full screen', await pg.isVisible('.pp-full .ppf-head >> text=To'));
+    ok('…regions bold, their events indented beneath', await pg.evaluate(() => { const r = document.querySelector('.pp-full .pp-row.pp-region'), e = document.querySelector('.pp-full .pp-row.pp-event');
+      return r && e && getComputedStyle(r).fontWeight >= 700 && parseFloat(getComputedStyle(e).paddingLeft) > parseFloat(getComputedStyle(r).paddingLeft); }));
+    await pg.fill('.pp-full .pp-in', 'chennai'); await wait(100);
+    ok('…typing narrows it, keeping the region above', await pg.evaluate(() => [...document.querySelectorAll('.pp-full .pp-row')].map(x => x.textContent).join('|') === 'South India (region stock)|Chennai Book Fair'));
+    await shot(pg, 'p-transfer-search');
+    await pg.tap('.pp-full .pp-row.pp-event'); await wait(250);
+    ok('…picking closes it', !(await pg.$('.pp-full')) && await pg.evaluate(() => document.querySelector('.modal [name=to]').value === 'E1'));
     await pg.evaluate(() => ['B1', 'B2', 'B3', 'B5'].forEach(b => document.querySelector('.modal [data-all=' + b + ']').click()));
     await shot(pg, 'p-transfer');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
@@ -98,16 +110,27 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('sold 2', await pg.evaluate(() => S.sales.length === 1 && S.sales[0].qty === 2 && S.sales[0].amount === 700));
     // multiple sale, pending
     await pg.click('text=＋ Multiple Book Sale'); await wait(200);
-    await pg.evaluate(() => { const q = b => document.querySelector('.modal [name=q_' + b + ']'); q('B2').value = 1; q('B3').value = 3; q('B3').dispatchEvent(new Event('input', { bubbles: true })); });
+    ok('multiple sale: one empty line to start', await pg.evaluate(() => document.querySelectorAll('.modal .sl').length === 1 && document.querySelector('.modal [name=q_0]').value === ''));
+    await pg.tap('.modal .sl .pp-in'); await wait(150); await pg.fill('.pp-full .pp-in', 'hindi'); await wait(100);
+    await pg.tap('.pp-full .pp-row >> text=Bhagavad Gita As It Is (Hindi)'); await wait(250);
+    ok('…a book once chosen starts at 1', await pg.evaluate(() => document.querySelector('.modal [name=q_0]').value === '1' && document.querySelector('#saleTotal').textContent.includes('300')));
+    await pg.tap('.modal [data-more]'); await wait(300);
+    ok('…＋ Add another book opens the next search', await pg.isVisible('.pp-full'));
+    await pg.fill('.pp-full .pp-in', 'self'); await wait(100); await pg.tap('.pp-full .pp-row'); await wait(250);
+    ok('…a book already on a line is not offered again', await pg.evaluate(() => ![...document.querySelectorAll('.modal [name=b_1] option')].some(o => o.value === 'B2')));
+    await pg.click('.modal [data-b=B3] [data-st="1"]'); await pg.click('.modal [data-b=B3] [data-st="1"]');
+    await shot(pg, 'p-multisale');
+    ok('…and is easy to change (3 copies)', await pg.evaluate(() => document.querySelector('.modal [name=q_1]').value === '3' && document.querySelector('#saleTotal').textContent.includes('750')));
+    ok('390px: multiple sale fits', await fits(pg));
     await pg.click('.modal .chips >> text=UPI'); await pg.click('.modal >> text=Still to be paid');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('a pending sale needs a name', await pg.isVisible('.modal .err'));
     await pg.fill('.modal [name=buyer]', 'Ramesh'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
-    ok('pending sale saved', await pg.evaluate(() => S.sales.some(s => s.status === 'pending' && s.buyer === 'Ramesh')));
+    ok('pending sale saved', await pg.evaluate(() => S.sales.some(s => s.status === 'pending' && s.buyer === 'Ramesh') && S.sales.filter(s => s.buyer === 'Ramesh').reduce((t, s) => t + s.amount, 0) === 750));
     // donation
     await pg.click('.card.don'); await pg.fill('.modal [name=amt]', '501'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     // expense
-    await pg.click('[data-act=addExpense]'); await pg.fill('.modal [name=amount]', '1200'); await pg.fill('.modal [name=desc]', 'Stall rent'); await pg.selectOption('.modal [name=cat]', 'Venue'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
+    await pg.click('[data-act=addExpense]'); await pg.fill('.modal [name=amount]', '1200'); await pg.fill('.modal [name=desc]', 'Stall rent'); await pg.evaluate(() => { document.querySelector('.modal [name=cat]').value = 'Venue'; }); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('expense saved at the event', await pg.evaluate(() => S.expenses.length === 1 && S.expenses[0].place === 'E1'));
     await shot(pg, 'p-event');
     ok('390px: event page fits', await fits(pg));
@@ -161,12 +184,21 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.click('[data-act=editSale] >> nth=0'); await wait(200);
     await shot(pg, 'c-editsale');
     ok('1280px: edit sale window fits', await fits(pg));
+    await pg.click('.modal .cancel'); await wait(150);
+    await pg.click('[data-act=editSale] >> nth=1'); await wait(200);
+    ok('edit a multiple sale: its books on their own lines', await pg.evaluate(() => [...document.querySelectorAll('.modal .sl .pp-in')].map(i => i.value).join('|') === 'Bhagavad Gita As It Is (Hindi)|Science of Self Realization (English)'));
+    await pg.click('.modal [data-more]'); await wait(200);
+    ok('computer: the list hangs under the box', await pg.evaluate(() => { const l = document.querySelector('.modal .sl:last-child .pp-list'); return l && !l.hidden && !document.querySelector('.pp-full'); }));
+    await shot(pg, 'c-multisale');
+    ok('1280px: multiple sale fits', await fits(pg));
     await pg.click('.modal .cancel');
     await pg.evaluate(() => location.hash = '#/region/R1'); await wait(300);
     await shot(pg, 'c-region');
     ok('1280px: region fits', await fits(pg));
     await pg.evaluate(() => location.hash = '#/expenses'); await wait(300);
     await shot(pg, 'c-expenses');
+    await pg.click('.toolbar .pp-in >> nth=1'); await pg.keyboard.type('ven'); await pg.keyboard.press('Enter'); await wait(300);
+    ok('expenses: filter by typing a category', await pg.evaluate(() => XF.cat === 'Venue' && document.querySelectorAll('.toolbar .pp-in')[1].value === 'Venue'));
     await pg.evaluate(() => location.hash = '#/people'); await wait(200);
     await pg.click('text=＋ Add a Person'); await pg.fill('.modal [name=name]', 'Hari'); await pg.fill('.modal [name=email]', 'hari@gmail.com'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('person added', await pg.evaluate(() => S.people.length === 2));

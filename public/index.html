@@ -189,6 +189,37 @@ textarea.in{min-height:90px;resize:vertical}
 .step button{border:0;background:#f7eedd;width:34px;height:34px;font-size:18px;cursor:pointer}
 .step input{width:52px;border:0;text-align:center;height:34px;-moz-appearance:textfield}
 .step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+/* Searchable drop-downs, as in the other book app: a search box, and the list hanging under it. */
+.pp{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pp-in{width:100%}
+.pp > .pp-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.16)}
+.pp-list{border:1.5px solid #dcc9a6;border-radius:9px;background:#fff;max-height:250px;overflow:auto;padding:4px 0;text-transform:none;letter-spacing:0}
+.pp-row{padding:8px 12px;font-size:13.5px;font-weight:400;cursor:pointer;color:var(--ink);line-height:1.3;overflow-wrap:anywhere}
+.pp-row.pp-region{font-weight:700;color:var(--plum)}
+.pp-row.pp-event{padding-left:32px}
+.pp-row.pp-head{cursor:default;font-weight:700;color:var(--muted);font-size:12px;letter-spacing:.3px;text-transform:uppercase;padding-top:9px}
+.pp-row.pp-head:hover{background:none}
+.pp-row.pp-sub{padding-left:28px}
+.pp-row:hover{background:#FFF3E4}
+.pp-row.on{background:var(--plum);color:#f3e2b3}
+.pp-tag{font-size:10.5px;color:var(--muted);margin-left:7px;font-weight:500}
+.pp-row.on .pp-tag{color:#f3e2b3}
+.pp-empty{padding:10px 12px;color:var(--muted);font-size:12.5px}
+/* On a phone the list opens full screen, above the keyboard. */
+.ppf-head{display:none}
+.pp.pp-full{position:fixed;left:0;right:0;top:var(--ppf-t,0);height:var(--ppf-h,100vh);z-index:20000;margin:0;background:var(--panel);
+  padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
+.pp.pp-full .ppf-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;font-size:13px;letter-spacing:.3px;text-transform:uppercase;color:var(--plum)}
+.pp.pp-full .ppf-x{border:none;background:none;font-size:22px;line-height:1;color:var(--muted);padding:2px 4px;cursor:pointer}
+.pp.pp-full > .pp-in{font-size:16px;padding:10px 12px;flex:0 0 auto}
+.pp.pp-full > .pp-list{position:static;flex:1 1 auto;min-height:0;max-height:none;box-shadow:none;overflow:auto}
+.pp.pp-full > .pp-list .pp-row{padding:11px 12px;font-size:15px}
+.pp.pp-full > .pp-list .pp-row.pp-event{padding-left:32px}
+/* Multiple Book Sale: one line per book. */
+.qtyrow.sl .nm{flex:1 1 200px}
+.qtyrow.sl .nm small{display:block;margin-top:3px}
+.sl-x{border:0;background:transparent;color:var(--muted);font-size:18px;width:32px;height:34px;cursor:pointer;flex:none;border-radius:8px}
+.sl-x:hover{background:#f1e4cb}
 .price{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:13px;color:var(--muted)}
 .price input{width:76px;border:1px solid #dcc9a6;border-radius:8px;padding:6px 7px;text-align:right}
 .bigtotal{font:400 24px var(--serif);color:var(--green);text-align:right;margin:8px 0 12px}
@@ -420,8 +451,8 @@ function placeOptions(sel, opts){
   regionsSorted().forEach(r => {
     if (opts.openOnly && r.closed && r.id !== sel && !eventsOf(r.id).some(e => !e.closed)) return;
     h += '<optgroup label="' + esc(r.name) + '">';
-    if (!(opts.openOnly && r.closed && r.id !== sel) && r.id !== opts.skip) h += '<option value="' + r.id + '"' + (r.id === sel ? ' selected' : '') + '>' + esc(r.name) + ' (region stock)' + (r.closed ? ' · closed' : '') + '</option>';
-    eventsOf(r.id).forEach(e => { if (e.id === opts.skip || (opts.openOnly && e.closed && e.id !== sel)) return; h += '<option value="' + e.id + '"' + (e.id === sel ? ' selected' : '') + '>' + esc(e.name) + (e.closed ? ' · closed' : '') + '</option>'; });
+    if (!(opts.openOnly && r.closed && r.id !== sel) && r.id !== opts.skip) h += '<option data-k="region" value="' + r.id + '"' + (r.id === sel ? ' selected' : '') + '>' + esc(r.name) + ' (region stock)' + (r.closed ? ' · closed' : '') + '</option>';
+    eventsOf(r.id).forEach(e => { if (e.id === opts.skip || (opts.openOnly && e.closed && e.id !== sel)) return; h += '<option data-k="event" data-up="' + esc(r.name) + '" data-upid="' + r.id + '" value="' + e.id + '"' + (e.id === sel ? ' selected' : '') + '>' + esc(e.name) + (e.closed ? ' · closed' : '') + '</option>'; });
     h += '</optgroup>';
   });
   return h;
@@ -792,45 +823,171 @@ function sure(title, text, okLabel){ return new Promise(res => { const ov = moda
 const val = (form, n) => { const e = form.elements[n]; return e ? String(e.value).trim() : ''; };
 function payChips(sel){ return '<div class="chips">' + D.pays.concat(sel && !D.pays.includes(sel) ? [sel] : []).map((p, i) => '<label><input type="radio" name="pay" value="' + esc(p) + '"' + ((sel ? p === sel : i === 0) ? ' checked' : '') + '><span>' + esc(p) + '</span></label>').join('') + '</div>'; }
 function statusChips(sel){ return '<div class="chips"><label><input type="radio" name="status" value="paid"' + (sel !== 'pending' ? ' checked' : '') + '><span>Paid now</span></label><label><input type="radio" name="status" value="pending"' + (sel === 'pending' ? ' checked' : '') + '><span>Still to be paid</span></label></div>'; }
-function stepper(name, v, max){ return '<span class="step"><button type="button" data-st="-1">−</button><input type="number" inputmode="numeric" min="0"' + (max !== undefined ? ' max="' + max + '"' : '') + ' name="' + name + '" value="' + v + '"><button type="button" data-st="1">+</button></span>'; }
+function stepper(name, v, max){ return '<span class="step"><button type="button" data-st="-1">−</button><input type="number" inputmode="numeric" min="0"' + (max !== undefined ? ' max="' + max + '"' : '') + ' name="' + name + '" value="' + (v || '') + '" placeholder="0"><button type="button" data-st="1">+</button></span>'; }
 function wireSteppers(ov, onChange){
   ov.addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (!b) return; const i = b.parentNode.querySelector('input'); let v = (parseInt(i.value, 10) || 0) + Number(b.dataset.st); if (v < 0) v = 0; if (i.max !== '' && v > Number(i.max)) v = Number(i.max); i.value = v; onChange && onChange(); });
   ov.addEventListener('input', () => onChange && onChange());
 }
 
-/* Sell one book, several books, or edit a sale */
+/* ---- Searchable drop-downs, as in the other book app ----
+   Every <select> becomes a search box with its list under it. The select stays,
+   hidden, as the form's own value: picking sets it and sends its change, and
+   anything that sets it by code shows in the box. Regions are bold, with their
+   events indented beneath; typing a region's name keeps its events. Typing
+   narrows the list, Enter takes the first, and leaving the box puts back what
+   was chosen. On a phone the list opens full screen, above the keyboard. */
+function cbItems(sel){
+  const items = [], one = o => ({ v: o.value, l: o.textContent, kind: o.dataset.k || '', up: o.dataset.up ? [o.dataset.up] : [], upIds: o.dataset.upid ? [o.dataset.upid] : [], off: o.disabled || o.hasAttribute('data-ph') });
+  [...sel.children].forEach(c => {
+    if (c.tagName !== 'OPTGROUP') return items.push(one(c));
+    const kids = [...c.children];
+    if (kids.some(o => o.dataset.k)) return kids.forEach(o => items.push(one(o)));
+    const h = '@' + c.label; items.push({ v: h, l: c.label, kind: 'head' });
+    kids.forEach(o => items.push(Object.assign(one(o), { kind: 'sub', up: [c.label], upIds: [h] })));
+  });
+  return items.filter(x => !x.off);
+}
+const CB_VAL = typeof HTMLSelectElement === 'undefined' ? null : Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+function searchable(sel){
+  if (sel._cb || !CB_VAL) return;
+  const ph = sel.querySelector('option[data-ph]');
+  const box = document.createElement('div'); box.className = 'pp';
+  if (sel.style.cssText) box.style.cssText = sel.style.cssText;
+  box.innerHTML = '<input class="in pp-in" type="search" autocomplete="off" spellcheck="false"><div class="pp-list" hidden></div>';
+  sel.parentNode.insertBefore(box, sel); sel.hidden = true;
+  const inp = box.firstChild, list = box.lastChild;
+  inp.placeholder = sel.dataset.search || (ph ? ph.textContent : 'Type to search');
+  if (sel.getAttribute('aria-label')) inp.setAttribute('aria-label', sel.getAttribute('aria-label'));
+  let items = cbItems(sel), sig = sel.innerHTML;
+  const label = v => { const it = items.find(x => x.v === v && x.kind !== 'head'); return it ? it.l : ''; };
+  const show = () => { if (document.activeElement !== inp) inp.value = label(CB_VAL.get.call(sel)); };
+  const draw = q => {
+    q = fold(q.trim());
+    const hit = x => !q || [x.l].concat(x.up).some(t => fold(t).includes(q));
+    const keep = new Set(items.filter(hit));
+    items.forEach(x => { if (keep.has(x)) (x.upIds || []).forEach(u => { const p = items.find(y => y.v === u); if (p) keep.add(p); }); });
+    const cur = CB_VAL.get.call(sel), rows = items.filter(x => keep.has(x));
+    list.innerHTML = rows.length ? rows.map(x => x.kind === 'head' ? '<div class="pp-row pp-head">' + esc(x.l) + '</div>'
+      : '<div class="pp-row' + (x.kind ? ' pp-' + x.kind : '') + (x.v === cur ? ' on' : '') + '" data-v="' + esc(x.v) + '">' + esc(x.l) + '</div>').join('') : '<div class="pp-empty">Nothing matches.</div>';
+    list.hidden = false;
+  };
+  const pick = v => { CB_VAL.set.call(sel, v); inp.value = label(v); list.hidden = true; inp.blur();
+    sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); };
+  inp.addEventListener('focus', () => { inp.select(); draw(''); });
+  inp.addEventListener('input', e => { e.stopPropagation(); draw(inp.value); });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); const first = list.querySelector('.pp-row:not(.pp-head)'); if (first) pick(first.dataset.v); }
+    if (e.key === 'Escape') { e.stopPropagation(); inp.blur(); }
+  });
+  list.addEventListener('mousedown', e => e.preventDefault());
+  list.addEventListener('click', e => { e.preventDefault(); const r = e.target.closest('.pp-row:not(.pp-head)'); if (r) pick(r.dataset.v); });
+  inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement === inp) return; list.hidden = true; show(); }, 150));
+  Object.defineProperty(sel, 'value', { configurable: true, get(){ return CB_VAL.get.call(this); }, set(v){ CB_VAL.set.call(this, v); show(); } });
+  // The options changed (another place chosen in From): the list follows.
+  sel._cb = () => { if (sel.innerHTML === sig) return; sig = sel.innerHTML; items = cbItems(sel); show(); };
+  show();
+}
+function searchableAll(){ $$('select').forEach(s => s._cb ? s._cb() : searchable(s)); }
+let ppfTouch = false;
+document.addEventListener('pointerdown', e => { ppfTouch = e.pointerType === 'touch'; }, true);
+const ppfPhone = () => { try { return (ppfTouch || matchMedia('(pointer:coarse)').matches) && matchMedia('(max-width: 700px)').matches; } catch (e) { return false; } };
+function ppfFit(){
+  const vv = window.visualViewport, r = document.documentElement.style;
+  r.setProperty('--ppf-h', (vv ? vv.height : innerHeight) + 'px');
+  r.setProperty('--ppf-t', (vv ? vv.offsetTop : 0) + 'px');
+}
+function ppfOpen(pp){
+  if (pp.classList.contains('pp-full')) return;
+  ppfFit();
+  // Keeps the form below from jumping up while the box is away.
+  const keep = document.createElement('div'); keep.style.height = pp.offsetHeight + 'px';
+  pp.parentNode.insertBefore(keep, pp); pp._ppfKeep = keep;
+  if (!pp.querySelector(':scope > .ppf-head')) {
+    const f = pp.closest('label'), lab = f && f.querySelector('span');
+    const t = (lab && !pp.contains(lab) ? lab.textContent : '') || pp.querySelector('.pp-in').placeholder || 'Choose';
+    pp.insertAdjacentHTML('afterbegin', '<div class="ppf-head"><span class="ppf-t"></span><button type="button" class="ppf-x" aria-label="Close">✕</button></div>');
+    pp.querySelector('.ppf-t').textContent = String(t).replace(/\s+/g, ' ').trim();
+    const x = pp.querySelector('.ppf-x');
+    x.addEventListener('mousedown', e => e.preventDefault());
+    x.addEventListener('click', e => { e.preventDefault(); pp.querySelector('.pp-in').blur(); ppfClose(pp); });
+  }
+  pp.classList.add('pp-full');
+}
+function ppfClose(pp){
+  if (!pp.classList.contains('pp-full')) return;
+  pp.classList.remove('pp-full');
+  if (pp._ppfKeep) { pp._ppfKeep.parentNode.removeChild(pp._ppfKeep); pp._ppfKeep = null; }
+}
+if (typeof MutationObserver !== 'undefined') {
+  new MutationObserver(searchableAll).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('focusin', e => { const t = e.target; if (t.classList && t.classList.contains('pp-in') && ppfPhone()) ppfOpen(t.closest('.pp')); });
+  document.addEventListener('focusout', e => { const pp = e.target.closest && e.target.closest('.pp-full'); if (pp) setTimeout(() => { if (!pp.contains(document.activeElement)) ppfClose(pp); }, 170); });
+  if (window.visualViewport) { visualViewport.addEventListener('resize', ppfFit); visualViewport.addEventListener('scroll', ppfFit); }
+}
+
+/* Sell one book, several books, or edit a sale. One line per book, as in the
+   other book app: a book once chosen starts at 1, and its number can be changed. */
 function saleModal(placeId, opts){
   opts = opts || {};
   const place = D.places[placeId], old = opts.sale;
   const st = Object.assign({}, D.stock[placeId] || {});
   const mine = {};
   if (old) old.lines.forEach(l => { if (l.book !== 'DONATION') { st[l.book] = (st[l.book] || 0) + l.qty; mine[l.book] = (mine[l.book] || 0) + l.qty; } });
-  let list = booksSorted(S.books.filter(b => (st[b.id] || 0) > 0 || mine[b.id]));
-  let single = !!opts.book && !old;
-  const row = b => { const l = old ? old.lines.find(x => x.book === b.id) : null; const q = l ? l.qty : (opts.book === b.id ? 1 : 0);
-    return '<div class="qtyrow" data-b="' + b.id + '"' + (single && b.id !== opts.book ? ' hidden' : '') + '><div class="nm"><b>' + esc(b.title) + '</b>' + (b.lang ? ' <small>' + esc(b.lang) + '</small>' : '') + '<br><small>' + (st[b.id] || 0) + ' in stock</small></div>' +
-      '<span class="price">₹<input type="number" inputmode="decimal" min="0" step="any" name="p_' + b.id + '" value="' + (l ? l.price : b.price) + '"></span>' + stepper('q_' + b.id, q, st[b.id] || 0) + '</div>'; };
+  const list = booksSorted(S.books.filter(b => (st[b.id] || 0) > 0 || mine[b.id]));
+  const priceOf = id => D.books[id] ? D.books[id].price : 0;
+  let lines = old ? old.lines.filter(l => l.book !== 'DONATION').map(l => ({ b: l.book, q: l.qty, p: l.price }))
+    : opts.book ? [{ b: opts.book, q: 1, p: priceOf(opts.book) }] : [{ b: '', q: 0, p: '' }];
+  const single = !!opts.book && !old;
+  const row = (l, i) => {
+    const taken = new Set(lines.filter((x, k) => k !== i && x.b).map(x => x.b));
+    const opt = '<option value="" data-ph>Choose a book…</option>' + list.filter(b => !taken.has(b.id) || b.id === l.b).map(b => '<option value="' + b.id + '"' + (b.id === l.b ? ' selected' : '') + '>' + esc(b.title) + (b.lang ? ' (' + esc(b.lang) + ')' : '') + '</option>').join('');
+    return '<div class="qtyrow sl" data-i="' + i + '"' + (l.b ? ' data-b="' + l.b + '"' : '') + '><div class="nm"><select class="in" name="b_' + i + '" data-search="Search for a book" aria-label="Book">' + opt + '</select>' +
+      (l.b ? '<small>' + (st[l.b] || 0) + ' in stock</small>' : '') + '</div>' +
+      '<span class="price">₹<input type="number" inputmode="decimal" min="0" step="any" name="p_' + i + '" value="' + esc(l.p) + '"' + (l.b ? '' : ' disabled') + '></span>' +
+      stepper('q_' + i, l.q, l.b ? st[l.b] || 0 : 0) +
+      (lines.length > 1 || l.b ? '<button type="button" class="sl-x" data-slx="' + i + '" title="Take this book off" aria-label="Take this book off">✕</button>' : '') + '</div>'; };
   const body = '<div class="sm" style="color:var(--muted);margin-bottom:6px">At <b>' + esc(place.name) + '</b></div>' +
-    (list.length ? list.map(row).join('') : '<div class="empty">No books in stock here.</div>') +
-    (single && list.length > 1 ? '<div style="margin-top:8px"><button type="button" class="btn sm" data-more="1">＋ Add another book</button></div>' : '') +
+    (list.length ? '<div id="slLines"></div><div style="margin-top:8px"><button type="button" class="btn sm" data-more="1">＋ Add another book</button></div>' : '<div class="empty">No books in stock here.</div>') +
     '<div class="bigtotal" id="saleTotal">₹0</div>' +
     '<label class="f"><span>Payment</span>' + payChips(old && old.pay) + '</label>' +
     '<label class="f"><span>Paid?</span>' + statusChips(old && old.status) + '</label>' +
-    '<div class="two"><label class="f"><span>Buyer\u2019s name <small style="text-transform:none;letter-spacing:0">(needed if still to be paid)</small></span><input class="in" name="buyer" maxlength="80" value="' + esc(old ? old.buyer : '') + '"></label>' +
+    '<div class="two"><label class="f"><span>Buyer’s name <small style="text-transform:none;letter-spacing:0">(needed if still to be paid)</small></span><input class="in" name="buyer" maxlength="80" value="' + esc(old ? old.buyer : '') + '"></label>' +
     '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>';
   const title = old ? 'Edit Sale' : single ? 'Sell ' + esc(bookName(opts.book)) : 'Multiple Book Sale';
   const ov = modal(title, body, { wide: !single, ok: old ? 'Save changes' : 'Record sale',
     onOk: async form => {
-      const ls = list.map(b => ({ book: b.id, qty: parseInt(val(form, 'q_' + b.id), 10) || 0, price: Number(val(form, 'p_' + b.id)) || 0 })).filter(l => l.qty > 0);
-      if (!ls.length) throw new Error('Please choose how many copies.');
+      read();
+      const ls = lines.filter(l => l.b && l.q > 0).map(l => ({ book: l.b, qty: l.q, price: Number(l.p) || 0 }));
+      if (!ls.length) throw new Error(lines.some(l => l.b) ? 'Please choose how many copies.' : 'Please choose a book.');
       const status = (form.querySelector('[name=status]:checked') || {}).value;
       const pay = (form.querySelector('[name=pay]:checked') || {}).value;
       await call('sell', { id: old ? old.id : '', place: placeId, lines: ls, pay, status, buyer: val(form, 'buyer'), note: val(form, 'note') });
       return old ? 'Sale updated' : 'Sale recorded · ' + rs(ls.reduce((t, l) => t + l.qty * l.price, 0));
     } });
-  const sum = () => { let t = 0; list.forEach(b => { t += (parseInt(val($('.mform', ov), 'q_' + b.id), 10) || 0) * (Number(val($('.mform', ov), 'p_' + b.id)) || 0); }); $('#saleTotal', ov).textContent = rs(t); };
-  wireSteppers(ov, sum); sum();
-  const more = $('[data-more]', ov); if (more) more.onclick = () => { $$('.qtyrow', ov).forEach(r => r.hidden = false); more.remove(); $('.modal', ov).classList.add('wide'); $('h3', ov).textContent = 'Multiple Book Sale'; };
+  const form = $('.mform', ov);
+  const read = () => lines.forEach((l, i) => { if (!l.b) return; l.q = parseInt(val(form, 'q_' + i), 10) || 0; l.p = val(form, 'p_' + i); });
+  const sum = () => { read(); $('#saleTotal', ov).textContent = rs(lines.reduce((t, l) => t + (l.b ? l.q * (Number(l.p) || 0) : 0), 0)); };
+  const draw = () => { const box = $('#slLines', ov); if (box) box.innerHTML = lines.map(row).join(''); sum(); };
+  if (!list.length) return;
+  draw();
+  wireSteppers(ov, sum);
+  ov.addEventListener('change', e => {
+    const m = /^b_(\d+)$/.exec(e.target.name || ''); if (!m) return;
+    read(); const l = lines[Number(m[1])], b = e.target.value;
+    if (b === l.b) return;
+    Object.assign(l, b ? { b, q: 1, p: priceOf(b) } : { b: '', q: 0, p: '' });
+    draw();
+    if (b) { const q = $('[name=q_' + m[1] + ']', ov); if (q && matchMedia('(pointer:fine)').matches) q.focus(); }
+  });
+  ov.addEventListener('click', e => {
+    const x = e.target.closest('[data-slx]');
+    if (x) { read(); lines.splice(Number(x.dataset.slx), 1); if (!lines.length) lines.push({ b: '', q: 0, p: '' }); draw(); return; }
+    if (e.target.closest('[data-more]')) {
+      read(); lines.push({ b: '', q: 0, p: '' }); draw();
+      if (single) { $('.modal', ov).classList.add('wide'); $('h3', ov).textContent = 'Multiple Book Sale'; }
+      setTimeout(() => { const inp = $('#slLines .qtyrow:last-child .pp-in', ov); if (inp) inp.focus(); }, 0);
+    }
+  });
 }
 function donationModal(placeId, old){
   const place = D.places[placeId], l = old ? old.lines[0] : null;
@@ -861,7 +1018,7 @@ function stockModal(kind, placeId){
   const titles = { add: '＋ Add Stock to ' + esc(place.name), transfer: '⇄ Transfer Books', remove: '− Take Books Out of ' + esc(place.name) };
   const head = kind === 'transfer' ?
     '<div class="two"><label class="f"><span>From</span><select class="in" name="from">' + placeOptions(from) + '</select></label>' +
-    '<label class="f"><span>To</span><select class="in" name="to"><option value="">Choose…</option>' + placeOptions(to, { openOnly: true }) + '</select></label></div>' : '';
+    '<label class="f"><span>To</span><select class="in" name="to"><option value="" data-ph>Choose…</option>' + placeOptions(to, { openOnly: true }) + '</select></label></div>' : '';
   const listFor = f => {
     const st = f ? (D.stock[f] || {}) : null;
     const bs = booksSorted(S.books.filter(b => f ? (st[b.id] || 0) > 0 : b.active !== 'no'));
@@ -874,7 +1031,7 @@ function stockModal(kind, placeId){
     return h;
   };
   const body = head + '<div id="stList">' + listFor(from) + '</div>' +
-    '<label class="f" style="margin-top:12px"><span>' + (kind === 'add' ? 'Where did they come from? (optional)' : kind === 'remove' ? 'Why? (for example damaged, given away)' : 'Note (optional)') + '</span><input class="in" name="note" maxlength="200"></label>';
+    '<label class="f" style="margin-top:12px"><span>' + (kind === 'add' ? 'Note (optional)' : kind === 'remove' ? 'Why? (for example damaged, given away)' : 'Note (optional)') + '</span><input class="in" name="note" maxlength="200"></label>';
   const ov = modal(titles[kind], body, { wide: true, ok: kind === 'add' ? 'Add stock' : kind === 'remove' ? 'Take out' : 'Transfer',
     onOk: async form => {
       const f = kind === 'transfer' ? val(form, 'from') : from, t = kind === 'transfer' ? val(form, 'to') : to;
@@ -889,7 +1046,7 @@ function stockModal(kind, placeId){
   wireSteppers(ov);
   ov.addEventListener('click', e => { const b = e.target.closest('[data-all]'); if (b) b.parentNode.querySelector('input[type=number]').value = b.dataset.n; });
   const fs = $('[name=from]', ov);
-  if (fs) fs.onchange = () => { $('#stList', ov).innerHTML = listFor(fs.value); const ts = $('[name=to]', ov); const keep = ts.value; ts.innerHTML = '<option value="">Choose…</option>' + placeOptions(keep !== fs.value ? keep : '', { openOnly: true }); };
+  if (fs) fs.onchange = () => { $('#stList', ov).innerHTML = listFor(fs.value); const ts = $('[name=to]', ov); const keep = ts.value; ts.innerHTML = '<option value="" data-ph>Choose…</option>' + placeOptions(keep !== fs.value ? keep : '', { openOnly: true }); };
 }
 
 function regionModal(id){
