@@ -46,6 +46,11 @@ var DEFAULT_SETTINGS = {
 /* Invoice settings: shown with their defaults but only stored once someone saves them
    (so they cost no writes until then). */
 var INVOICE_SETTINGS = { invSeller: '', invBank: '' };
+/* Invoices are on in the practice space only, until Gita says they can go live:
+   then set INVOICES_LIVE to true (and INVOICES in public/config.js). The tests turn
+   them on in the live records with the setting invoicesLive. */
+var INVOICES_LIVE = false;
+function invoicesOn_() { return PRACTICE_ || INVOICES_LIVE || DB.getProp('invoicesLive') === '1'; }
 
 /* ---------------- request router ---------------- */
 
@@ -340,7 +345,7 @@ var ACTIONS = {
     // The invoice: a sale of books gets the next number in its region (worked out by counting,
     // so it costs no extra write) and keeps it through edits. Numbers are never reused.
     var inv = pick_(old.length ? old[0] : {}, ['inv', 'invReg', 'invN', 'vk']);
-    if (!inv.inv && lines.some(function (l) { return l.book !== 'DONATION'; })) {
+    if (!inv.inv && invoicesOn_() && lines.some(function (l) { return l.book !== 'DONATION'; })) {
       var reg = regionOf_(place.id), n = 0;
       rows_('Sales').forEach(function (s) { if (s.invReg === reg.id && Number(s.invN) > n) n = Number(s.invN); });
       inv = { inv: reg.name + ' ' + (n + 1), invReg: reg.id, invN: n + 1, vk: uuid_().replace(/-/g, '').slice(0, 12) };
@@ -379,7 +384,7 @@ var ACTIONS = {
     if (!lines.length) throw new Error('That sale is gone.');
     var pay = clip_(r.pay, 40) || lines[0].pay, before = pick_(lines[0], PAID_FIELDS);
     lines.forEach(function (s) { s.status = 'paid'; s.pay = pay; s.paidOn = now_(); put_('Sales', s); });
-    logIt_(r.me.name, 'Marked as paid: ₹' + lines.reduce(function (t, s) { return t + num_(s.amount); }, 0) + ' from ' + (lines[0].buyer || 'a buyer') + ' at ' + lines[0].placeName + ' (' + pay + ')',
+    logIt_(r.me.name, 'Marked as paid: ₹' + num_(lines.reduce(function (t, s) { return t + num_(s.amount) + num_(s.ship); }, 0)) + ' from ' + (lines[0].buyer || 'a buyer') + ' at ' + lines[0].placeName + ' (' + pay + ')',
       lines[0].id, { t: 'paid', id: lines[0].id, before: before });
   },
 
@@ -661,7 +666,7 @@ function movesFit_(lines, side, pre, post) {
 
 function saleWords_(lines) {
   return lines.map(function (s) { return s.book === 'DONATION' ? 'a donation' : s.qty + ' × ' + s.title; }).join(', ') +
-    ' (₹' + lines.reduce(function (t, s) { return t + num_(s.amount); }, 0) + ')';
+    ' (₹' + num_(lines.reduce(function (t, s) { return t + num_(s.amount) + num_(s.ship); }, 0)) + ')';
 }
 // A sale coming back needs its place, its books and the copies to still be there.
 function saleFits_(lines, id) {

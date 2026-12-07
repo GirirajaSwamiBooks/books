@@ -255,6 +255,9 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
 /* Invoices: numbered per region, with no extra writes; the QR's check page. */
 {
   const changes = () => db.exec('SELECT total_changes() AS c')[0].c;
+  const RL = A('saveRegion', { name: 'Live Only' }).id; A('moveStock', { kind: 'add', to: RL, items: [{ book: B1, qty: 1 }] });
+  ok('the live app gives no invoice numbers until invoices go live', A('sell', { place: RL, lines: [{ book: B1, qty: 1, price: 1 }], pay: 'Cash', status: 'paid' }).inv === '');
+  db.store.setProp('invoicesLive', '1');
   const RV = A('saveRegion', { name: 'Vrindavan' }).id, RM = A('saveRegion', { name: 'Mumbai' }).id;
   const EV = A('saveEvent', { name: 'Kartik Fair', region: RV }).id;
   A('moveStock', { kind: 'add', to: RV, items: [{ book: B1, qty: 20 }, { book: B2, qty: 20 }] });

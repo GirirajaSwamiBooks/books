@@ -7,6 +7,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'publ
 const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   const g = makeDb(), t = [], errors = [];
+  g.store.setProp('invoicesLive', '1'); // invoices on in the live records for these tests (they are practice-only for now)
   const ok = (n, c) => t.push([n, !!c]);
   const browser = await chromium.launch();
   async function open(w, phone, email, name) {
@@ -39,7 +40,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       if (u.startsWith('http://app.test/')) {
         const rel = new URL(u).pathname.slice(1) || 'index.html';
         const f = path.join(ROOT, rel);
-        if (rel === 'config.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace(/SERVER_URL:\s*'[^']*'/, "SERVER_URL: '" + api + "'") });
+        if (rel === 'config.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace(/SERVER_URL:\s*'[^']*'/, "SERVER_URL: '" + api + "'") + (process.env.REAL ? '' : '\nwindow.APP_CONFIG.INVOICES = true;') });
         if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : rel.endsWith('.png') ? 'image/png' : rel.endsWith('.jpeg') ? 'image/jpeg' : rel.endsWith('.woff2') ? 'font/woff2' : 'text/javascript' });
         return route.fulfill({ status: 404, body: '' });
       }
@@ -48,7 +49,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     return page;
   }
   const fits = pg => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.modal, .panel, .tcard, .card, .row')].every(e => e.scrollWidth <= e.clientWidth + 2));
-  const shot = (pg, n) => pg.screenshot({ path: path.join(OUT, n + '.png'), fullPage: true });
+  const shot = (pg, n) => pg.screenshot({ path: path.join(OUT, n + '.png'), fullPage: !process.env.VIEWPORT });  // VIEWPORT=1: just what is on screen (to look at pop-ups)
   const wait = ms => new Promise(r => setTimeout(r, ms));
   try {
     // First visit on a phone: create the first login, set everything up through the screens.
@@ -213,8 +214,8 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('1280px: region fits', await fits(pg));
     await pg.evaluate(() => location.hash = '#/expenses'); await wait(300);
     await shot(pg, 'c-expenses');
-    await pg.click('.toolbar .pp-in >> nth=1'); await pg.keyboard.type('ven'); await pg.keyboard.press('Enter'); await wait(300);
-    ok('expenses: filter by typing a category', await pg.evaluate(() => XF.cat === 'Venue' && document.querySelectorAll('.toolbar .pp-in')[1].value === 'Venue'));
+    await pg.click('.xfilters .pp-in >> nth=1'); await pg.keyboard.type('ven'); await pg.keyboard.press('Enter'); await wait(300);
+    ok('expenses: filter by typing a category', await pg.evaluate(() => XF.cat === 'Venue' && document.querySelectorAll('.xfilters .pp-in')[1].value === 'Venue'));
     await pg.evaluate(() => location.hash = '#/people'); await wait(200);
     await pg.click('text=＋ Add a Person'); await pg.fill('.modal [name=name]', 'Hari'); await pg.fill('.modal [name=email]', 'hari@gmail.com'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('person added', await pg.evaluate(() => S.people.length === 2));
@@ -300,6 +301,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
         ok('a region added in practice', await pg.evaluate(() => S.regions.some(r => r.name === 'Practice Region')));
         await pg.evaluate(() => location.hash = '#/settings'); await wait(300);
         ok('practice Settings says there is no spreadsheet', await pg.isVisible('text=The practice space has no Google spreadsheet'));
+        ok('practice Settings has the invoice details', await pg.isVisible('text=Save invoice details'));
         ok('390px: practice settings fit', await fits(pg));
         await shot(pg, 'p-practice-settings');
         await pg.click('#practiceBar [data-act=practiceReset]'); await wait(200);
