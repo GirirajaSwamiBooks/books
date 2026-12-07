@@ -58,3 +58,11 @@ npm test                  # rules, spreadsheet copy, and every screen on phone a
   never the spreadsheet link. It uses the live sign-in, so it opens without signing in again.
   Nothing in practice reaches the live records or the spreadsheet. The page shows a yellow
   background, a striped banner and its own tab icon (`favicon-practice.png`, `apple-touch-icon-practice.png`).
+- Invoices: a sale of books gets the next number in its region when it is saved (`sell` in
+  `server/app.js`: `inv`, `invReg`, `invN`, worked out by counting, so no extra write), kept on
+  the sale's first row with the bill-to details, discount (%) and courier charge. The page makes
+  the PDF on the device (`invoiceHtml` / `invoicePdf` in `public/index.html`, using
+  `public/vendor/html2pdf.bundle.min.js`, `qrcode.js` and the `great-vibes.woff2` signature font,
+  loaded only when an invoice is made). Seller and bank details are Settings `invSeller` /
+  `invBank`. The QR code opens `/verify?i=<sale>&k=<vk>` on the server (`server/verify.js`),
+  which reads the sale and writes nothing.
