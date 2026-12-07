@@ -240,6 +240,39 @@ textarea.in{min-height:90px;resize:vertical}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#2d2a26;color:#fff;border-radius:10px;padding:10px 16px;z-index:80;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 #toast.bad{background:var(--red)}
+#toast.act{pointer-events:auto}
+/* The invoice (drawn off screen, then made into an A4 PDF) */
+@font-face{font-family:"Invoice Sign";src:url(vendor/great-vibes.woff2) format("woff2");font-display:block}
+.invwrap{position:fixed;left:-10000px;top:0}
+.inv{width:794px;min-height:1122px;background:#fff;color:#000;padding:34px 30px;font:13px/1.35 Arial,"Helvetica Neue",sans-serif}
+.inv b{font-weight:700}
+.inv .iprac{background:#fff3c4;border:1px dashed #b8892e;text-align:center;font-weight:700;padding:4px;margin-bottom:10px}
+.inv .ihead{display:flex;align-items:center;gap:18px;margin-bottom:16px}
+.inv h1{flex:1;text-align:center;font-size:27px;margin:0;letter-spacing:.5px}
+.inv .ino td{padding:1px 6px 1px 0;font-size:14px}.inv .ino b{font-size:17px}
+.inv .iqr{text-align:center;font-size:10px;line-height:1.2}.inv .iqr img{display:block;width:76px;height:76px;margin-bottom:2px}
+.inv .ibox{border:1px solid #000;margin-bottom:14px}
+.inv .ih{font-weight:700;padding:2px 5px;border-bottom:1px solid #000}
+.inv .ib{padding:3px 5px}
+.inv .two-col{display:flex;gap:10px}.inv .two-col>div{flex:1}.inv .two-col>div+div{border-left:1px solid #000;padding-left:6px}
+.inv table{border-collapse:collapse}
+.inv .igoods{width:100%;margin-bottom:0;border:1px solid #000}
+.inv .igoods th{border:1px solid #000;padding:3px;font-size:13px}
+.inv .igoods td{border-left:1px solid #000;border-right:1px solid #000;padding:2px 5px}
+.inv .igoods tr.blank td{height:16px;border-top:1px solid #000}
+.inv .c{text-align:center}.inv .r{text-align:right}
+.inv .itot{border-top:0;padding:8px 0 10px}.inv .itot table{width:100%}.inv .itot td{padding:2px 5px}
+.inv .itot td:first-child{padding-left:300px}.inv .itot td:nth-child(2){width:90px}.inv .itot td:last-child{width:120px}
+.inv .itot .isub{border-top:1px solid #000;display:inline-block;width:100%}
+.inv .itot tr.g td{padding-top:12px}.inv .itot tr.g td:last-child{border-top:1px solid #000}
+.inv .irow{display:flex}.inv .irow>.ibox:first-child{flex:1;border-right:0}
+.inv .isign{width:260px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:4px 6px;min-height:110px}
+.inv .sig{font:38px/1.1 "Invoice Sign",cursive;color:#1b3a8a;margin:4px 0}
+.inv .ifoot{text-align:center;font-size:11px;color:#444;margin:4px 0 0}
+#toast .btn{margin-left:8px;vertical-align:middle;color:var(--ink);background:#fff}
+details.invd{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel2)}
+details.invd>summary{cursor:pointer;font-weight:600}
+details.invd[open]>summary{margin-bottom:6px}
 
 /* ---------- sign in ---------- */
 #signin{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px 16px;background:linear-gradient(180deg,#f6c58f 0,#eef4ef 320px)}
@@ -371,7 +404,9 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 function fmtWhen(w){ const m = /^(\d{4})-(\d\d)-(\d\d)(?: (\d\d:\d\d))?/.exec(w || ''); if (!m) return esc(w); const y = new Date().getFullYear() == m[1] ? '' : ' ' + m[1]; return (+m[3]) + ' ' + MONTHS[m[2]-1] + y + (m[4] ? ', ' + m[4] : ''); }
 function fmtDate(d){ const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? (+m[3]) + ' ' + MONTHS[m[2]-1] + ' ' + m[1] : esc(d); }
 function today(){ const d = new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 6e4); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
-function toast(msg, bad){ const t = $('#toast'); t.textContent = msg; t.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => t.className = '', bad ? 5000 : 2600); }
+function toast(msg, bad, btn){ const t = $('#toast'); t.textContent = msg;
+  if (btn) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = btn.label; b.dataset.act = btn.act; b.dataset.id = btn.id; t.append(' ', b); }
+  t.className = 'on' + (bad ? ' bad' : '') + (btn ? ' act' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => t.className = '', bad || btn ? 8000 : 2600); }
 function setStatus(kind, txt){ const p = $('#status'); p.className = 'pill' + (kind ? ' ' + kind : ''); $('.txt', p).textContent = txt; }
 function nowHM(){ const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
 function csv(name, head, rows){
@@ -414,7 +449,9 @@ function derive(){
     s.qty = Number(s.qty) || 0; s.amount = Number(s.amount) || 0; s.price = Number(s.price) || 0;
     if (s.book !== 'DONATION') add(s.place, s.book, -s.qty);
     let g = D.saleById[s.id];
-    if (!g) { g = D.saleById[s.id] = { id: s.id, when: s.when, place: s.place, pay: s.pay, status: s.status, buyer: s.buyer, note: s.note, by: s.by, paidOn: s.paidOn, lines: [], total: 0 }; D.sales.push(g); }
+    s.ship = Number(s.ship) || 0;
+    if (!g) { g = D.saleById[s.id] = { id: s.id, when: s.when, place: s.place, pay: s.pay, status: s.status, buyer: s.buyer, note: s.note, by: s.by, paidOn: s.paidOn, lines: [], total: s.ship,
+      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship }; D.sales.push(g); }
     g.lines.push(s); g.total += s.amount;
   });
   D.sales.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : (b.id.slice(1) - a.id.slice(1)));
@@ -436,8 +473,9 @@ function totals(ids){
     if (!inScope(ids, s.place)) return;
     if (s.book !== 'DONATION') t.books += s.qty;
     else t.donations += s.amount;
-    if (s.status === 'pending') { t.pending += s.amount; t.pendByPay[s.pay] = (t.pendByPay[s.pay] || 0) + s.amount; }
-    else { t.collected += s.amount; t.byPay[s.pay] = (t.byPay[s.pay] || 0) + s.amount; }
+    const m = s.amount + s.ship;   // a courier charge is kept on the sale's first row
+    if (s.status === 'pending') { t.pending += m; t.pendByPay[s.pay] = (t.pendByPay[s.pay] || 0) + m; }
+    else { t.collected += m; t.byPay[s.pay] = (t.byPay[s.pay] || 0) + m; }
   });
   S.expenses.forEach(x => { if (ids ? ids.includes(x.place) : true) { t.expenses += x.amount; t.byCat[x.cat] = (t.byCat[x.cat] || 0) + x.amount; } });
   t.net = t.collected - t.expenses;
@@ -636,6 +674,7 @@ function saleRow(s, ids, pendOnly){
     '<div class="sm">' + fmtWhen(s.when) + where + ' · ' + esc(s.pay) + (s.status === 'pending' ? ' · <span class="tag pend">to come' + (s.buyer ? ' from ' + esc(s.buyer) : '') + '</span>' : (s.buyer ? ' · ' + esc(s.buyer) : '')) + (s.note ? ' · ' + esc(s.note) : '') + ' · by ' + esc(s.by) + '</div></div>' +
     '<div class="amt">' + rs(s.total) + '</div><div class="btns">' +
     (s.status === 'pending' ? '<button class="btn gold sm" data-act="markPaid" data-id="' + s.id + '">Mark paid</button>' : '') +
+    (s.inv ? '<button class="btn sm" data-act="invoice" data-id="' + s.id + '" title="Download invoice ' + esc(s.inv) + ' (PDF)">📄 Invoice</button>' : '') +
     (pendOnly ? '' : '<button class="btn sm" data-act="editSale" data-id="' + s.id + '">Edit</button><button class="btn red sm" data-act="deleteSale" data-id="' + s.id + '">Delete</button>') + '</div></div>';
 }
 function expenseRows(xs, showPlace){
@@ -792,7 +831,11 @@ function pgSettings(){
     '<label class="f"><span>Link code</span><input class="in" readonly value="' + esc(SHEET.linkCode) + '" onclick="this.select()"></label>' +
     (SHEET.sheetUrl ? '<p>✅ Connected' + (SHEET.sheetSeen ? ' · last checked ' + fmtWhen(SHEET.sheetSeen) : '') + ' · <a href="' + esc(SHEET.sheetUrl) + '" target="_blank" rel="noopener">Open the spreadsheet</a></p>' : '<p style="color:var(--muted)">Not connected yet.</p>') +
     '<button class="btn sm" data-act="newLinkCode">Make a new link code</button> <span style="color:var(--muted);font-size:13px">(the old code stops working)</span>';
-  return crumbs(null) + '<div class="grid">' + panel('Settings', body, { full: true }) + panel('Google Spreadsheet', g, { full: true }) + '</div>';
+  const inv = '<form id="invForm"><p style="margin-top:0">Printed on every invoice. The first line of each box is printed in bold.</p>' +
+    '<div class="two"><label class="f"><span>Seller (name, address, contacts)</span><textarea class="in" name="invSeller" rows="7" placeholder="SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST&#10;House #160, Raman Reti Bageecha, …&#10;Contact: …&#10;Email: …">' + esc(s.invSeller) + '</textarea></label>' +
+    '<label class="f"><span>Bank details for payment</span><textarea class="in" name="invBank" rows="7" placeholder="Account Name: …&#10;Bank: …&#10;IFSC Code: …&#10;PAN: …">' + esc(s.invBank) + '</textarea></label></div>' +
+    '<button class="btn gold" type="submit">Save invoice details</button></form>';
+  return crumbs(null) + '<div class="grid">' + panel('Settings', body, { full: true }) + panel('Invoices', inv, { full: true }) + panel('Google Spreadsheet', g, { full: true }) + '</div>';
 }
 
 /* ---------- pop-up windows ---------- */
@@ -952,7 +995,8 @@ function saleModal(placeId, opts){
     '<label class="f"><span>Payment</span>' + payChips(old && old.pay) + '</label>' +
     '<label class="f"><span>Paid?</span>' + statusChips(old && old.status) + '</label>' +
     '<div class="two"><label class="f"><span>Buyer’s name <small style="text-transform:none;letter-spacing:0">(needed if still to be paid)</small></span><input class="in" name="buyer" maxlength="80" value="' + esc(old ? old.buyer : '') + '"></label>' +
-    '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>';
+    '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>' +
+    invoiceFields(old);
   const title = old ? 'Edit Sale' : single ? 'Sell ' + esc(bookName(opts.book)) : 'Multiple Book Sale';
   const ov = modal(title, body, { wide: !single, ok: old ? 'Save changes' : 'Record sale',
     onOk: async form => {
@@ -961,12 +1005,16 @@ function saleModal(placeId, opts){
       if (!ls.length) throw new Error(lines.some(l => l.b) ? 'Please choose how many copies.' : 'Please choose a book.');
       const status = (form.querySelector('[name=status]:checked') || {}).value;
       const pay = (form.querySelector('[name=pay]:checked') || {}).value;
-      await call('sell', { id: old ? old.id : '', place: placeId, lines: ls, pay, status, buyer: val(form, 'buyer'), note: val(form, 'note') });
-      return old ? 'Sale updated' : 'Sale recorded · ' + rs(ls.reduce((t, l) => t + l.qty * l.price, 0));
+      const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), ship: val(form, 'ship') };
+      const j = await call('sell', Object.assign({ id: old ? old.id : '', place: placeId, lines: ls, pay, status, buyer: val(form, 'buyer'), note: val(form, 'note') }, inv));
+      const sale = D.saleById[j.id];
+      if (!old && sale && sale.inv) { toast('Sale recorded · ' + sale.inv + ' · ' + rs(sale.total), false, { label: '📄 Invoice', act: 'invoice', id: sale.id }); return ''; }
+      return old ? 'Sale updated' : 'Sale recorded · ' + rs(sale ? sale.total : 0);
     } });
   const form = $('.mform', ov);
   const read = () => lines.forEach((l, i) => { if (!l.b) return; l.q = parseInt(val(form, 'q_' + i), 10) || 0; l.p = val(form, 'p_' + i); });
-  const sum = () => { read(); $('#saleTotal', ov).textContent = rs(lines.reduce((t, l) => t + (l.b ? l.q * (Number(l.p) || 0) : 0), 0)); };
+  const sum = () => { read(); const d = Math.min(100, Math.max(0, Number(val(form, 'disc')) || 0));
+    $('#saleTotal', ov).textContent = rs(lines.reduce((t, l) => t + (l.b ? Math.round(l.q * (Number(l.p) || 0) * (100 - d)) / 100 : 0), 0) + (Number(val(form, 'ship')) || 0)); };
   const draw = () => { const box = $('#slLines', ov); if (box) box.innerHTML = lines.map(row).join(''); sum(); };
   if (!list.length) return;
   draw();
@@ -1004,6 +1052,73 @@ function donationModal(placeId, old){
         status: (form.querySelector('[name=status]:checked') || {}).value, buyer: val(form, 'buyer'), note: val(form, 'note') });
       return 'Donation recorded · ' + rs(amt);
     } });
+}
+
+/* ---------- invoices ----------
+   Every sale of books has an invoice number per region (given by the server). The fields
+   below go on the sale; the PDF is made on the device (vendor/html2pdf), so it costs the
+   server nothing. Its QR code opens the server's check page (/verify). */
+function invoiceFields(old){
+  const v = k => esc(old && old[k] ? old[k] : ''), open = old && (old.billAddr || old.billGst || old.billContact || old.billEmail || old.disc || old.ship);
+  return '<details class="invd"' + (open ? ' open' : '') + '><summary>Invoice details <small style="font-weight:400;color:var(--muted)">(optional: bill to, discount, courier)</small></summary>' +
+    '<div class="sm" style="color:var(--muted);margin-bottom:6px">The buyer’s name above is who the invoice is billed to.</div>' +
+    '<label class="f"><span>Address</span><input class="in" name="billAddr" maxlength="200" value="' + v('billAddr') + '"></label>' +
+    '<div class="two"><label class="f"><span>GST no.</span><input class="in" name="billGst" maxlength="20" value="' + v('billGst') + '"></label>' +
+    '<label class="f"><span>Contact person and phone</span><input class="in" name="billContact" maxlength="120" value="' + v('billContact') + '"></label></div>' +
+    '<label class="f"><span>Email</span><input class="in" name="billEmail" type="email" maxlength="80" value="' + v('billEmail') + '"></label>' +
+    '<div class="two"><label class="f"><span>Discount (%)</span><input class="in" name="disc" type="number" inputmode="decimal" min="0" max="100" step="any" value="' + v('disc') + '"></label>' +
+    '<label class="f"><span>Courier charges (₹)</span><input class="in" name="ship" type="number" inputmode="decimal" min="0" step="any" value="' + v('ship') + '"></label></div></details>';
+}
+function loadScript(src){
+  return loadScript[src] || (loadScript[src] = new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res;
+    el.onerror = () => { delete loadScript[src]; rej(new Error('Could not load the invoice maker. Check the internet connection and try again.')); }; document.head.appendChild(el); }));
+}
+const money = n => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dotDate = w => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(w || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : esc(w); };
+// A book's title, with its language when another book has the same title.
+function invTitle(id){ const b = D.books[id]; if (!b) return bookName(id); return b.lang && S.books.some(x => x.id !== id && x.title === b.title) ? b.title + ' (' + b.lang + ')' : b.title; }
+function invoiceHtml(sale){
+  const st = S.settings, nl = x => String(x || "").split("\n").map(y => y.trim()).filter(Boolean), seller = nl(st.invSeller), bank = nl(st.invBank);
+  const books = sale.lines.filter(l => l.book !== 'DONATION');
+  const basic = books.reduce((t, l) => t + l.qty * l.price, 0), net = books.reduce((t, l) => t + l.amount, 0);
+  const grand = net + sale.ship, multi = a => a.map((x, i) => i ? esc(x) : '<b>' + esc(x) + '</b>').join('<br>');
+  const url = API.replace(/\/api\/?$/, '/verify') + '?i=' + encodeURIComponent(sale.id) + '&k=' + encodeURIComponent(sale.vk || '');
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  const today = new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10);
+  const row = (a, b, c) => '<tr><td>' + a + '</td><td class="r">' + (b || '') + '</td><td class="r">' + c + '</td></tr>';
+  return (PRACTICE ? '<div class="iprac">PRACTICE SPACE: NOT A REAL INVOICE</div>' : '') +
+    '<div class="ihead"><h1>SALES INVOICE</h1><table class="ino"><tr><td>Invoice No:</td><td><b>' + esc(sale.inv) + '</b></td></tr><tr><td>Date of Issue:</td><td>' + dotDate(sale.when) + '</td></tr></table>' +
+    '<div class="iqr">' + qr.createImgTag(2, 0) + '<small>Scan to check</small></div></div>' +
+    '<div class="ibox"><div class="ih">Seller:</div><div class="ib">' + (seller.length ? multi(seller) : '<i>Type the seller’s details in Settings › Invoices.</i>') + '</div></div>' +
+    '<div class="ibox"><div class="ih">Bill To / Consignee (Address of Delivery):</div><div class="ib two-col"><div>' + (sale.buyer ? '<b>' + esc(sale.buyer) + '</b>' : '') +
+      (sale.billAddr ? '<br>' + esc(sale.billAddr) : '') + (sale.billGst ? '<br>GST No: ' + esc(sale.billGst) : '') + '</div>' +
+      '<div><u>Contact Details:</u><br>Contact Person: ' + esc(sale.billContact || '') + '<br>Email: ' + esc(sale.billEmail || '') + '</div></div></div>' +
+    '<table class="igoods"><thead><tr><th>Sr.<br>No.</th><th>Description of Goods</th><th>Qty.</th><th>Unit</th><th>Unit Rate<br>(INR)</th><th>Total<br>(INR)</th></tr></thead><tbody>' +
+      books.map((l, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(invTitle(l.book)) + '</td><td class="c">' + l.qty + '</td><td class="c">Nos.</td><td class="r">' + money(l.price) + '</td><td class="r">' + money(l.qty * l.price) + '</td></tr>').join('') +
+      '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>' +
+    '<div class="ibox itot"><table>' + row('Total Basic (INR)', '', money(basic)) +
+      (sale.disc || basic !== net ? row('Subtract: Discount', (sale.disc ? sale.disc + ' %' : '') + ' &nbsp; −', money(basic - net)) + row('', '', '<span class="isub">' + money(net) + '</span>') : '') +
+      row('Add: Freight / Courier Charges (INR)', '+', money(sale.ship)) +
+      '<tr class="g"><td><b>Grand Total (INR)</b></td><td></td><td class="r"><b>' + money(grand) + '</b></td></tr></table></div>' +
+    '<div class="irow"><div class="ibox"><div class="ih"><u>Our Bank Details for Payment</u></div><div class="ib">' + bank.map(esc).join('<br>') + '</div></div>' +
+      '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig">' + esc(S.me.name) + '</div><div>Signed digitally by ' + esc(S.me.name) + '<br>on ' + dotDate(today) + '</div></div></div>' +
+    '<div class="irow"><div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.buyer || '') + '<br><br>Contact: ' + esc(sale.billContact || '') + '<br><br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
+      '<div class="ibox isign"><div style="flex:1"></div>Receiver’s Signature</div></div>' +
+    '<p class="ifoot">This is a computer-generated invoice. Scan the QR code to check that it is genuine.</p>';
+}
+async function invoicePdf(sale){
+  if (!sale || !sale.inv) throw new Error('This sale has no invoice number.');
+  toast('Making invoice ' + sale.inv + '…');
+  await Promise.all([loadScript('vendor/html2pdf.bundle.min.js'), loadScript('vendor/qrcode.js')]);
+  const wrap = document.createElement('div'); wrap.className = 'invwrap';
+  wrap.innerHTML = '<div class="inv">' + invoiceHtml(sale) + '</div>';
+  document.body.appendChild(wrap);
+  try {
+    await document.fonts.load('40px "Invoice Sign"'); await document.fonts.ready;
+    await html2pdf().set({ margin: 0, filename: sale.inv + '.pdf', image: { type: 'jpeg', quality: 0.95 },
+      html2canvas: { scale: 2, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } }).from($('.inv', wrap)).save();
+    toast('Invoice ' + sale.inv + ' downloaded');
+  } finally { wrap.remove(); }
 }
 
 /* Add stock, transfer, take out */
@@ -1150,6 +1265,7 @@ document.addEventListener('click', async e => {
       case 'multiSale': return saleModal(id, {});
       case 'donation': if (D.places[id].closed) return toast(D.places[id].name + ' is closed.', true); return donationModal(id);
       case 'editSale': { const s = D.saleById[id]; return s.lines.length === 1 && s.lines[0].book === 'DONATION' ? donationModal(s.place, s) : saleModal(s.place, { sale: s }); }
+      case 'invoice': return await invoicePdf(D.saleById[id]);
       case 'deleteSale': { const s = D.saleById[id]; if (!await sure('Delete this sale?', s.lines.map(l => l.book === 'DONATION' ? 'Donation' : l.qty + ' × ' + esc(bookName(l.book))).join(', ') + ' · ' + rs(s.total) + '. The books go back into stock.', 'Delete')) return; await call('deleteSale', { id }); return toast('Sale deleted'); }
       case 'markPaid': {
         const s = D.saleById[id];
@@ -1202,6 +1318,11 @@ document.addEventListener('click', async e => {
       case 'newLinkCode': if (!await sure('Make a new link code?', 'The spreadsheet stops updating until its script has the new code.', 'Make new code')) return; { const j = await call('newLinkCode', {}); SHEET = Object.assign({}, SHEET, { linkCode: j.linkCode }); render(); return toast('New link code made'); }
     }
   } catch (x) { toast(x.message, true); }
+});
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'invForm') return;
+  e.preventDefault();
+  try { await call('saveSettings', { settings: { invSeller: e.target.elements.invSeller.value, invBank: e.target.elements.invBank.value } }); toast('Invoice details saved'); } catch (x) { toast(x.message, true); }
 });
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'setForm') return;

@@ -252,6 +252,45 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('the live records were only read, never changed by practice', JSON.parse(liveBefore).every(r => db.store.dump().rec.some(x => x.n === r.n && x.data === r.data)));
 }
 
+/* Invoices: numbered per region, with no extra writes; the QR's check page. */
+{
+  const changes = () => db.exec('SELECT total_changes() AS c')[0].c;
+  const RV = A('saveRegion', { name: 'Vrindavan' }).id, RM = A('saveRegion', { name: 'Mumbai' }).id;
+  const EV = A('saveEvent', { name: 'Kartik Fair', region: RV }).id;
+  A('moveStock', { kind: 'add', to: RV, items: [{ book: B1, qty: 20 }, { book: B2, qty: 20 }] });
+  A('moveStock', { kind: 'add', to: EV, items: [{ book: B1, qty: 5 }] });
+  A('moveStock', { kind: 'add', to: RM, items: [{ book: B1, qty: 5 }] });
+  const plain = changes(); A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 100 }], pay: 'Cash', status: 'paid' }); const plainW = changes() - plain;
+  let v1 = A('sell', { place: RV, lines: [{ book: B1, qty: 2, price: 1000 }, { book: B2, qty: 3, price: 500 }], pay: 'UPI', status: 'paid',
+    buyer: 'ISKCON Pune', billAddr: 'Kondhwa, Pune', billGst: '27AAATI0017P5ZJ', billContact: 'Krishnakatha Das 096', billEmail: 'g@x.in', disc: 25, ship: 40 });
+  ok('invoices are numbered per region', v1.inv === 'Vrindavan 2', v1.inv);
+  const w0 = changes(); const ev = A('sell', { place: EV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid' }); const evW = changes() - w0;
+  ok('a sale at an event counts in its region', ev.inv === 'Vrindavan 3', ev.inv);
+  ok('a numbered sale writes no more rows than before invoices', evW === plainW, evW + ' vs ' + plainW);
+  ok('another region has its own numbers', A('sell', { place: RM, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid' }).inv === 'Mumbai 1');
+  ok('a donation alone gets no invoice number', A('sell', { place: RM, lines: [{ book: 'DONATION', qty: 0, price: 51 }], pay: 'Cash', status: 'paid' }).inv === '');
+  let st = A('state').state, rows = st.sales.filter(s => s.id === v1.id);
+  ok('discount comes off each book; invoice details on the first row only', rows[0].amount === 1500 && rows[1].amount === 1125 && rows[0].billGst === '27AAATI0017P5ZJ' && rows[0].ship === 40 && rows[1].billGst === '' && rows[1].inv === '', JSON.stringify(rows));
+  ok('refused: a discount over 100%', !A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 100 }], pay: 'Cash', disc: 120 }).ok);
+  let e = A('sell', { id: v1.id, place: RV, lines: [{ book: B1, qty: 1, price: 1000 }], pay: 'UPI', status: 'paid', buyer: 'ISKCON Pune', disc: 10 });
+  ok('an edited sale keeps its invoice number', e.inv === 'Vrindavan 2' && e.state.sales.find(s => s.id === v1.id).amount === 900);
+  const k = e.state.sales.find(s => s.id === v1.id).vk;
+  let vr = ask({ action: 'verifyInvoice', id: v1.id, k });
+  ok('the QR check confirms a genuine invoice', vr.ok && vr.inv === 'Vrindavan 2' && vr.total === 900 && vr.copies === 1 && vr.buyer === 'ISKCON Pune' && !vr.cancelled, JSON.stringify(vr));
+  ok('the QR check refuses a wrong code', !ask({ action: 'verifyInvoice', id: v1.id, k: 'x' + k }).ok && !ask({ action: 'verifyInvoice', id: v1.id }).ok);
+  const w1 = changes(); ask({ action: 'verifyInvoice', id: v1.id, k }); ok('the QR check writes nothing', changes() === w1);
+  A('deleteSale', { id: v1.id });
+  ok('a deleted sale shows as cancelled', ask({ action: 'verifyInvoice', id: v1.id, k }).cancelled);
+  ok('numbers are never reused after a delete', A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid' }).inv === 'Vrindavan 4');
+  const w2 = changes(); A('state'); ok('invoice settings cost nothing until saved', changes() === w2 && A('state').state.settings.invSeller === '');
+  A('saveSettings', { settings: { invSeller: 'SRI GIRIRAJ TRUST\nVrindavan', invBank: 'Bank of India' } });
+  ok('invoice settings save', A('state').state.settings.invSeller === 'SRI GIRIRAJ TRUST\nVrindavan');
+  ok('the check page names the seller', ask({ action: 'verifyInvoice', id: v1.id, k }).seller === 'SRI GIRIRAJ TRUST');
+  const { verifyPage } = await import('../server/verify.js');
+  ok('the check page says genuine, cancelled or not genuine', /Genuine invoice/.test(verifyPage({ ok: true, inv: 'X 1', total: 5 })) && /cancelled/.test(verifyPage({ ok: true, cancelled: true })) && /Not a genuine/.test(verifyPage({ ok: false })));
+  ok('the check page escapes names', !/<script>/.test(verifyPage({ ok: true, buyer: '<script>x</script>' })));
+}
+
 ok('sign out ends the session', A('signOut').ok && A('state').signedOut);
 t.forEach(([n, k]) => console.log((k ? 'PASS ' : 'FAIL ') + n));
 if (t.some(x => !x[1])) process.exitCode = 1;

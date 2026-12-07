@@ -24,7 +24,12 @@ export var TABS = {
                   ['to','To ID'],['toName','To'],['qty','Copies'],['kind','Kind'],['note','Note'],['by','By'],['deleted','Deleted']],
   'Sales':       [['id','Sale ID'],['when','When'],['place','Place ID'],['placeName','Place'],['book','Book ID'],['title','Title'],
                   ['qty','Copies'],['price','Price (₹)'],['amount','Amount (₹)'],['pay','Payment'],['status','Status'],
-                  ['buyer','Buyer'],['note','Note'],['by','By'],['paidOn','Paid on'],['deleted','Deleted']],
+                  ['buyer','Buyer'],['note','Note'],['by','By'],['paidOn','Paid on'],['deleted','Deleted'],
+                  // Invoice (kept on a sale's first row only): its number per region, the code its QR shows,
+                  // who it is billed to, the discount (%) and any courier charge (₹, on top of the books).
+                  ['inv','Invoice'],['invReg','Invoice region'],['invN','Invoice no.'],['vk','Check code'],
+                  ['billAddr','Bill-to address'],['billGst','Bill-to GST'],['billContact','Bill-to contact'],['billEmail','Bill-to email'],
+                  ['disc','Discount %'],['ship','Courier (₹)']],
   'Expenses':    [['id','Expense ID'],['date','Date'],['place','Place ID'],['placeName','Place'],['cat','Category'],['desc','Description'],
                   ['amount','Amount (₹)'],['paidBy','Paid by'],['note','Note'],['by','Recorded by'],['when','Recorded'],['deleted','Deleted']],
   'Activity Log':[['id','Entry ID'],['when','When'],['by','By'],['what','What happened'],['key','Record'],['undo','How to undo'],
@@ -38,10 +43,13 @@ var DEFAULT_SETTINGS = {
   payTypes: 'Cash\nUPI\nCard\nBank Transfer',
   expenseCats: 'Printing\nShipping\nTravel\nFood\nVenue\nSupplies\nOther'
 };
+/* Invoice settings: shown with their defaults but only stored once someone saves them
+   (so they cost no writes until then). */
+var INVOICE_SETTINGS = { invSeller: '', invBank: '' };
 
 /* ---------------- request router ---------------- */
 
-var PUBLIC = { hello: 1, firstPerson: 1, signIn: 1, sheetExport: 1 };
+var PUBLIC = { hello: 1, firstPerson: 1, signIn: 1, sheetExport: 1, verifyInvoice: 1 };
 
 var PRACTICE_ = false;                     // true for the practice space (worker.js sets it, never the page)
 var SHEET_ACTIONS = { sheetExport: 1, sheetInfo: 1, newLinkCode: 1 };
@@ -59,7 +67,7 @@ function handle_(req) {
     if (!me) return { ok: false, signedOut: true, error: 'Please sign in again.' };
     req.me = me;
   }
-  if (a === 'state' || a === 'hello' || a === 'log' || a === 'ver' || a === 'sheetExport') return ACTIONS[a](req);
+  if (a === 'state' || a === 'hello' || a === 'log' || a === 'ver' || a === 'sheetExport' || a === 'verifyInvoice') return ACTIONS[a](req);
   ensure_();
   var res = ACTIONS[a](req) || {};
   if (res.ok === undefined) res.ok = true;
@@ -182,7 +190,7 @@ var ACTIONS = {
   /* --- settings --- */
   saveSettings: function (r) {
     var have = rows_('Settings'), changed = [], before = {}, now = settings_();
-    Object.keys(DEFAULT_SETTINGS).forEach(function (k) {
+    Object.keys(DEFAULT_SETTINGS).concat(Object.keys(INVOICE_SETTINGS)).forEach(function (k) {
       if (r.settings[k] === undefined) return;
       var v = String(r.settings[k]).trim(), row = have.filter(function (x) { return x.key === k; })[0];
       if (row) { if (String(row.value) !== v) { before[k] = String(row.value); row.value = v; put_('Settings', row); changed.push(k); } }
@@ -311,6 +319,9 @@ var ACTIONS = {
     var pay = clip_(r.pay, 40);
     if (!pay) throw new Error('Please choose how it was paid.');
     var status = r.status === 'pending' ? 'pending' : 'paid';
+    var disc = num_(r.disc), ship = num_(r.ship);
+    if (disc < 0 || disc > 100) throw new Error('The discount must be between 0 and 100%.');
+    if (ship < 0) throw new Error('The courier charge can\u2019t be below zero.');
     if (status === 'pending' && !clip_(r.buyer, 80)) throw new Error('For a payment still to come, please write who owes it.');
     var have = stockAt_(place.id, r.id || null);
     var need = {};
@@ -326,22 +337,43 @@ var ACTIONS = {
     var id = r.id || nextId_('Sales', 'S', true);
     var when = old.length ? old[0].when : now_();
     var paidOn = status === 'paid' ? (old.length && old[0].paidOn ? old[0].paidOn : now_()) : '';
+    // The invoice: a sale of books gets the next number in its region (worked out by counting,
+    // so it costs no extra write) and keeps it through edits. Numbers are never reused.
+    var inv = pick_(old.length ? old[0] : {}, ['inv', 'invReg', 'invN', 'vk']);
+    if (!inv.inv && lines.some(function (l) { return l.book !== 'DONATION'; })) {
+      var reg = regionOf_(place.id), n = 0;
+      rows_('Sales').forEach(function (s) { if (s.invReg === reg.id && Number(s.invN) > n) n = Number(s.invN); });
+      inv = { inv: reg.name + ' ' + (n + 1), invReg: reg.id, invN: n + 1, vk: uuid_().replace(/-/g, '').slice(0, 12) };
+    }
+    var bill = { billAddr: clip_(r.billAddr, 200), billGst: clip_(r.billGst, 20), billContact: clip_(r.billContact, 120), billEmail: clip_(r.billEmail, 80),
+      disc: disc || '', ship: ship || '' };
     // An edit rewrites the sale's rows in place (bottom up so row numbers stay right).
     old.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
-    var total = 0;
-    lines.forEach(function (l) {
-      var isDon = l.book === 'DONATION', amt = isDon ? l.price : l.qty * l.price;
+    var total = ship;
+    lines.forEach(function (l, i) {
+      var isDon = l.book === 'DONATION', amt = isDon ? l.price : num_(l.qty * l.price * (100 - disc) / 100);
       total += amt;
-      add_('Sales', { id: id, when: when, place: place.id, placeName: place.name, book: l.book, title: isDon ? 'Donation' : books[l.book].title,
+      add_('Sales', Object.assign({ id: id, when: when, place: place.id, placeName: place.name, book: l.book, title: isDon ? 'Donation' : books[l.book].title,
         qty: isDon ? 0 : l.qty, price: l.price, amount: amt, pay: pay, status: status, buyer: clip_(r.buyer, 80), note: clip_(r.note, 200),
-        by: old.length ? old[0].by : r.me.name, paidOn: paidOn, deleted: '' });
+        by: old.length ? old[0].by : r.me.name, paidOn: paidOn, deleted: '' }, i ? {} : inv, i ? {} : bill));
     });
+    total = num_(total);
     var what = lines.map(function (l) { return l.book === 'DONATION' ? 'a donation' : l.qty + ' × ' + books[l.book].title; }).join(', ');
     logIt_(r.me.name, (old.length ? 'Edited a sale at ' : 'Sold at ') + place.name + ': ' + what + ' for ₹' + total + ' (' + pay + (status === 'pending' ? ', still to be paid by ' + r.buyer : '') + ')',
       id, old.length ? { t: 'sale-edit', id: id, before: old.map(saleSnap_) } : { t: 'sale-add', id: id });
-    return { id: id };
+    return { id: id, inv: inv.inv || '' };
   },
   deleteSale: function (r) { deleteSale_(String(r.id || ''), r.me.name); },
+  /* The page an invoice's QR code opens (worker.js draws it). Anyone may ask, but only
+     with the sale's check code, which is printed on that invoice alone. Writes nothing. */
+  verifyInvoice: function (r) {
+    var lines = byId_('Sales')[String(r.id || '')] || [], first = lines[0];
+    if (!first || !first.vk || String(r.k || '') !== first.vk) return { ok: false, error: 'No invoice matches this code.' };
+    var books = lines.filter(function (s) { return s.book !== 'DONATION'; });
+    var total = num_(books.reduce(function (t, s) { return t + num_(s.amount); }, 0) + num_(first.ship));
+    return { ok: true, inv: first.inv, when: first.when, buyer: first.buyer, copies: books.reduce(function (t, s) { return t + num_(s.qty); }, 0),
+      total: total, cancelled: first.deleted === 'yes', seller: String(settings_().invSeller || '').split('\n')[0].trim() };
+  },
   markPaid: function (r) {
     var lines = rows_('Sales').filter(function (s) { return s.id === r.id && s.deleted !== 'yes'; });
     if (!lines.length) throw new Error('That sale is gone.');
@@ -386,8 +418,9 @@ var BOOK_FIELDS = ['title', 'lang', 'price', 'active'];
 var PLACE_FIELDS = { Regions: ['name', 'closed'], Events: ['name', 'region', 'start', 'end', 'closed'] };
 var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy', 'note'];
 var PAID_FIELDS = ['status', 'pay', 'paidOn'];
-var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'];
-var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense' };
+var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billEmail', 'disc', 'ship'];
+var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS);
+var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense', invSeller: 'invoice seller details', invBank: 'invoice bank details' };
 
 function pick_(row, keys) { var o = {}; keys.forEach(function (k) { o[k] = row[k]; }); return o; }
 function saleSnap_(s) { return pick_(s, SALE_FIELDS); }
@@ -468,8 +501,10 @@ var UNDO_ = {
     if (!cur.length) throw new Error('That sale has been deleted.');
     saleFits_(u.before, u.id);
     var back = cur.map(saleSnap_);
+    // A sale numbered by this edit keeps its invoice number (numbers are never reused).
+    var keep = u.before[0] && !u.before[0].inv && cur[0].inv ? pick_(cur[0], ['inv', 'invReg', 'invN', 'vk']) : {};
     cur.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
-    u.before.forEach(function (s) { add_('Sales', Object.assign({}, s, { deleted: '' })); });
+    u.before.forEach(function (s, i) { add_('Sales', Object.assign({}, s, { deleted: '' }, i ? {} : keep)); });
     logIt_(by, revertWords_(e, u), u.id, { t: 'sale-edit', id: u.id, before: back, of: e.id });
   } },
   'paid': { kind: 'edit', run: function (u, by, e) {
@@ -671,7 +706,7 @@ function state_(me) {
     regions: strip(rows_('Regions'), ['id', 'name', 'closed']),
     events: strip(rows_('Events'), ['id', 'region', 'name', 'start', 'end', 'closed']),
     moves: strip(rows_('Stock Moves').filter(live), ['id', 'when', 'book', 'from', 'to', 'qty', 'kind', 'note', 'by']),
-    sales: strip(rows_('Sales').filter(live), ['id', 'when', 'place', 'book', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn']),
+    sales: strip(rows_('Sales').filter(live), ['id', 'when', 'place', 'book', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS)),
     expenses: strip(rows_('Expenses').filter(live), ['id', 'date', 'place', 'cat', 'desc', 'amount', 'paidBy', 'note', 'by', 'when'])
   };
 }
@@ -687,7 +722,7 @@ function sheetTables_() {
   // Totals per place
   var sum = {};
   var t = function (id) { return sum[id] = sum[id] || { sold: 0, coll: 0, pend: 0, don: 0, exp: 0 }; };
-  sales.forEach(function (x) { var o = t(x.place); if (x.book !== 'DONATION') o.sold += num_(x.qty); else o.don += num_(x.amount); if (x.status === 'pending') o.pend += num_(x.amount); else o.coll += num_(x.amount); });
+  sales.forEach(function (x) { var o = t(x.place), m = num_(x.amount) + num_(x.ship); if (x.book !== 'DONATION') o.sold += num_(x.qty); else o.don += num_(x.amount); if (x.status === 'pending') o.pend += m; else o.coll += m; });
   exps.forEach(function (x) { t(x.place || '').exp += num_(x.amount); });
   var summary = [['Region', 'Event', 'Books sold', 'Collections (₹)', 'Still to come (₹)', 'Of which donations (₹)', 'Expenses (₹)', 'Net (₹)']];
   var line = function (rname, ename, o) { summary.push([rname, ename, o.sold, o.coll, o.pend, o.don, o.exp, o.coll - o.exp]); };
@@ -716,8 +751,8 @@ function sheetTables_() {
   });
   return [
     { name: 'Summary', rows: summary },
-    { name: 'Sales', rows: [['Sale ID', 'When', 'Region', 'Place', 'Book', 'Language', 'Copies', 'Price (₹)', 'Amount (₹)', 'Payment', 'Status', 'Buyer', 'Note', 'By', 'Paid on']]
-      .concat(sales.map(function (x) { return [x.id, x.when, regionOf[x.place] || '', x.placeName, x.title, (books[x.book] || {}).lang || '', x.qty, x.price, x.amount, x.pay, x.status === 'pending' ? 'still to be paid' : 'paid', x.buyer, x.note, x.by, x.paidOn]; })) },
+    { name: 'Sales', rows: [['Sale ID', 'When', 'Region', 'Place', 'Book', 'Language', 'Copies', 'Price (₹)', 'Amount (₹)', 'Payment', 'Status', 'Buyer', 'Note', 'By', 'Paid on', 'Invoice', 'Discount %', 'Courier (₹)']]
+      .concat(sales.map(function (x) { return [x.id, x.when, regionOf[x.place] || '', x.placeName, x.title, (books[x.book] || {}).lang || '', x.qty, x.price, x.amount, x.pay, x.status === 'pending' ? 'still to be paid' : 'paid', x.buyer, x.note, x.by, x.paidOn, x.inv, x.disc, x.ship]; })) },
     { name: 'Expenses', rows: [['Date', 'Region', 'Place', 'Kind', 'Description', 'Amount (₹)', 'Paid by', 'Note', 'Recorded by', 'Recorded']]
       .concat(exps.map(function (x) { return [x.date, x.place ? regionOf[x.place] || '' : '', x.placeName, x.cat, x.desc, x.amount, x.paidBy, x.note, x.by, x.when]; })) },
     { name: 'Stock on Hand', rows: stock },
@@ -754,6 +789,10 @@ function placeMap_() {
   rows_('Regions').forEach(function (r) { m[r.id] = { id: r.id, name: r.name, closed: r.closed === 'yes' }; });
   rows_('Events').forEach(function (e) { m[e.id] = { id: e.id, name: e.name, closed: e.closed === 'yes' }; });
   return m;
+}
+function regionOf_(placeId) {
+  var ev = one_('Events', placeId), reg = one_('Regions', ev ? ev.region : placeId);
+  return reg || { id: placeId, name: 'Invoice' };
 }
 function bookMap_() { var m = {}; rows_('Books').forEach(function (b) { if (b.deleted !== 'yes') m[b.id] = b; }); return m; }
 
@@ -841,6 +880,7 @@ function settings_raw_() { var o = {}; rows_('Settings').forEach(function (r) { 
 function settings_() {
   var o = settings_raw_();
   Object.keys(DEFAULT_SETTINGS).forEach(function (k) { if (o[k] === undefined) o[k] = DEFAULT_SETTINGS[k]; });
+  Object.keys(INVOICE_SETTINGS).forEach(function (k) { if (o[k] === undefined) o[k] = INVOICE_SETTINGS[k]; });
   return o;
 }
 // Ids are never used twice (even after a delete), so the Activity Log can always find what it means.

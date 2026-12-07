@@ -40,7 +40,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
         const rel = new URL(u).pathname.slice(1) || 'index.html';
         const f = path.join(ROOT, rel);
         if (rel === 'config.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace(/SERVER_URL:\s*'[^']*'/, "SERVER_URL: '" + api + "'") });
-        if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : rel.endsWith('.png') ? 'image/png' : rel.endsWith('.jpeg') ? 'image/jpeg' : 'text/javascript' });
+        if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : rel.endsWith('.png') ? 'image/png' : rel.endsWith('.jpeg') ? 'image/jpeg' : rel.endsWith('.woff2') ? 'font/woff2' : 'text/javascript' });
         return route.fulfill({ status: 404, body: '' });
       }
       return route.fulfill({ status: 204, body: '' });
@@ -125,8 +125,24 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.click('.modal .chips >> text=UPI'); await pg.click('.modal >> text=Still to be paid');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('a pending sale needs a name', await pg.isVisible('.modal .err'));
-    await pg.fill('.modal [name=buyer]', 'Ramesh'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
-    ok('pending sale saved', await pg.evaluate(() => S.sales.some(s => s.status === 'pending' && s.buyer === 'Ramesh') && S.sales.filter(s => s.buyer === 'Ramesh').reduce((t, s) => t + s.amount, 0) === 750));
+    await pg.fill('.modal [name=buyer]', 'Ramesh');
+    // invoice details (folded until opened)
+    ok('invoice details start folded', await pg.evaluate(() => !document.querySelector('.modal details.invd').open));
+    await pg.tap('.modal details.invd summary'); await pg.fill('.modal [name=billAddr]', 'ISKCON Gifts, Kondhwa Budruk, Pune 411048'); await pg.fill('.modal [name=billGst]', '27AAATI0017P5ZJ');
+    await pg.fill('.modal [name=billContact]', 'Krishnakatha Das (09689880781)'); await pg.fill('.modal [name=disc]', '25'); await pg.fill('.modal [name=ship]', '40');
+    ok('the sale total takes off the discount and adds the courier', await pg.evaluate(() => { const want = Math.round((D.books.B2.price * 1 + D.books.B3.price * 3) * 75) / 100 + 40; return document.querySelector('#saleTotal').textContent.replace(/[^\d.]/g, '') == want; }));
+    ok('390px: sale window with invoice details fits', await fits(pg));
+    await shot(pg, 'p-sale-invoice-details');
+    await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
+    ok('pending sale saved, 25% off', await pg.evaluate(() => S.sales.some(s => s.status === 'pending' && s.buyer === 'Ramesh') && S.sales.filter(s => s.buyer === 'Ramesh').reduce((t, s) => t + s.amount + s.ship, 0) === 602.5));
+    ok('the saved message offers the invoice', await pg.isVisible('#toast [data-act=invoice]') && /South India 2/.test(await pg.textContent('#toast')));
+    await pg.screenshot({ path: path.join(OUT, 'p-sale-toast.png') });
+    {
+      const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), pg.tap('#toast [data-act=invoice]')]);
+      const f = path.join(OUT, 'invoice-phone.pdf'); await dl.saveAs(f);
+      const pdf = fs.readFileSync(f);
+      ok('one tap downloads the invoice PDF, named by its number', dl.suggestedFilename() === 'South India 2.pdf' && pdf.slice(0, 4).toString() === '%PDF' && pdf.length > 20000);
+    }
     // donation
     await pg.click('.card.don'); await pg.fill('.modal [name=amt]', '501'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     // expense
@@ -178,7 +194,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => location.hash = '#/event/E1'); await wait(300);
     await shot(pg, 'c-event');
     ok('1280px: event fits', await fits(pg));
-    ok('totals: collections ₹700 + ₹501, ₹750 to come, expenses ₹1,200', await pg.evaluate(() => { const x = document.querySelector('.totals').textContent; return x.includes('₹1,201') && x.includes('₹750 still to come') && x.includes('₹1,200'); }));
+    ok('totals: collections ₹700 + ₹501, ₹602.5 to come (25% off ₹750, plus ₹40 courier), expenses ₹1,200', await pg.evaluate(() => { const x = document.querySelector('.totals').textContent; return x.includes('₹1,201') && x.includes('₹602.5 still to come') && x.includes('₹1,200'); }));
     await pg.click('[data-act=markPaid]'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('mark paid', await pg.evaluate(() => !S.sales.some(s => s.status === 'pending')));
     await pg.click('[data-act=editSale] >> nth=0'); await wait(200);
@@ -238,8 +254,22 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('app name changes the header', await pg.evaluate(() => document.querySelector('#hTitle').textContent === 'Krishna Book Seva'));
     await wait(300);
     ok('Settings shows the Google link code', await pg.evaluate(() => /Link code/.test(document.body.textContent) && !!SHEET && SHEET.linkCode.length === 24));
+    await pg.fill('[name=invSeller]', 'SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST\nHouse #160, Raman Reti Bageecha,\nParikrama Marg, Raman Reti,\nVrindavan - 281121, Uttar Pradesh, India.\nContact: Radhapadadhuli Dasi\nEmail: trust@example.org');
+    await pg.fill('[name=invBank]', 'Account Name: SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST\nBank of India Current A/C: 0000\nIFSC Code: BKID0000000\nPAN: AAAAA0000A');
+    await pg.click('text=Save invoice details'); await wait(300);
+    ok('invoice details save in Settings', await pg.evaluate(() => /^SRI GIRIRAJ/.test(S.settings.invSeller) && /IFSC/.test(S.settings.invBank)));
     await shot(pg, 'c-settings');
     ok('1280px: settings fit', await fits(pg));
+    // the invoice itself, drawn on screen to look at (the PDF is this, as a picture)
+    await pg.evaluate(async () => { await loadScript('vendor/qrcode.js'); const s = D.sales.find(x => x.inv);
+      const w = document.createElement('div'); w.id = 'invShow'; w.style.cssText = 'position:absolute;left:0;top:0;z-index:999;background:#999;padding:10px'; w.innerHTML = '<div class="inv">' + invoiceHtml(s) + '</div>'; document.body.appendChild(w);
+      await document.fonts.load('40px "Invoice Sign"'); });
+    await wait(300);
+    ok('the invoice shows "Date of sale" and "Signed digitally by"', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; return /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Gita/.test(t) && /South India 2/.test(t); }));
+    ok('the signature uses the handwriting font', await pg.evaluate(() => document.fonts.check('38px "Invoice Sign"')));
+    ok('the invoice fits on one A4 page', await pg.evaluate(() => document.querySelector('#invShow .inv').scrollHeight <= 1123 && document.querySelector('#invShow .inv').scrollWidth <= 794));
+    await (await pg.$('#invShow .inv')).screenshot({ path: path.join(OUT, 'invoice.png') });
+    await pg.evaluate(() => document.querySelector('#invShow').remove());
     // ---- the practice space ----
     ok('the menu has Advanced › Practice Space, opening in a new tab', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'), h = a.previousElementSibling;
       return h.textContent === 'Advanced' && a.offsetParent && /[?&]practice(&|#|$)/.test(a.getAttribute('href')) && a.target === '_blank'; }));

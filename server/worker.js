@@ -9,6 +9,7 @@ import { answer, practiceLoad, whoIs } from './app.js';
 import { askPractice } from './spaces.js';
 import { makeStore } from './store.js';
 import { verifyGoogle } from './auth.js';
+import { verifyPage } from './verify.js';
 
 export class Records extends DurableObject {
   constructor(ctx, env) {
@@ -53,6 +54,15 @@ export default {
       const out = url.pathname === '/api' ? await call('main', '/api', body) : await askPractice(body, call);
       return Response.json(out, { headers: Object.assign({ 'Cache-Control': 'no-store' }, CORS) });
     }
+    // The page an invoice's QR code opens: /verify?i=<sale>&k=<check code> (or /practice/verify).
+    if (url.pathname === '/verify' || url.pathname === '/practice/verify') {
+      const space = url.pathname === '/verify' ? 'main' : 'practice';
+      const records = env.RECORDS.get(env.RECORDS.idFromName(space));
+      const body = { action: 'verifyInvoice', id: url.searchParams.get('i') || '', k: url.searchParams.get('k') || '', practice: space === 'practice' };
+      const r = await (await records.fetch('https://records/api', { method: 'POST', body: JSON.stringify(body) })).json();
+      return new Response(verifyPage(r, space === 'practice'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+    }
     return new Response('The Book Sales server is running. The app itself is on GitHub Pages.', { headers: CORS });
   }
 };
+
