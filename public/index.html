@@ -10,6 +10,14 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#d9802f">
 <script src="config.js"></script>
+<script>
+/* The practice space (?practice in the address): its own colour and tab icon, set before anything is drawn. */
+if (/[?&]practice(=|&|$)/.test(location.search)) {
+  document.documentElement.classList.add('practice');
+  document.querySelector('link[rel=icon]').outerHTML = '<link rel="icon" href="favicon-practice.png" type="image/png">';
+  document.querySelector('link[rel=apple-touch-icon]').href = 'apple-touch-icon-practice.png';
+}
+</script>
 <style>
 :root{
   --bg:#eef4ef; --panel:#fffdf7; --panel2:#fbf4e6; --line:#ead9b8; --line2:#f1e6cf;
@@ -34,6 +42,16 @@ a{color:var(--green)}
 #nav a.on{background:#f0dfbf;color:#6b4513}
 #nav a .ic{width:22px;text-align:center}
 #nav .grow{flex:1}
+#nav .nav-h{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:14px 10px 4px}
+
+/* ---------- the practice space ---------- */
+html.practice{--bg:#FFF3C4}
+html.practice #signin{background:linear-gradient(180deg,#f6c58f 0,#FFF3C4 320px)}
+#practiceBar{background:repeating-linear-gradient(135deg,#E6F4EA 0 14px,#D6EEDD 14px 28px);border:1.5px solid #8CC9A0;color:#1F5E36;
+  border-radius:12px;padding:10px 14px;margin:16px 18px 0;max-width:1464px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#practiceBar .pb-when{color:#3C7A52}
+#practiceBar a.btn{text-decoration:none;color:var(--ink)}
+#practiceBar .pb-btns{display:inline-flex;gap:6px;margin-left:6px;flex-wrap:wrap;vertical-align:middle}
 #nav .me{font-size:13px;color:var(--muted);padding:8px 10px 4px;overflow-wrap:anywhere}
 #wrap{margin-left:210px;min-height:100vh}
 #navShade{display:none}
@@ -218,6 +236,7 @@ textarea.in{min-height:90px;resize:vertical}
   #hdr h1{font-size:22px}
   #hdr .where{font-size:11px}
   main{padding:12px 12px 60px}
+  #practiceBar{margin:12px 12px 0}
   .tcard{max-width:none;flex:1 1 40%;min-width:0;padding:8px 11px}
   .tcard .v{font-size:22px}
   .cards{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
@@ -251,6 +270,8 @@ textarea.in{min-height:90px;resize:vertical}
     <a href="#/log" data-nav="log"><span class="ic">🗒️</span>Activity Log</a>
     <a href="#/settings" data-nav="settings"><span class="ic">⚙️</span>Settings</a>
     <a href="#" id="sheetLink" target="_blank" rel="noopener" hidden><span class="ic">📊</span>Spreadsheet</a>
+    <div class="nav-h">Advanced</div>
+    <a href="#" id="practiceLink"><span class="ic">🧪</span>Practice Space</a>
     <div class="grow"></div>
     <div class="me" id="meName"></div>
     <a href="#" id="signOut"><span class="ic">🚪</span>Sign out</a>
@@ -268,6 +289,7 @@ textarea.in{min-height:90px;resize:vertical}
       </div>
       <img class="pic r picR" alt="">
     </header>
+    <div id="practiceBar" hidden></div>
     <main id="main"></main>
   </div>
 </div>
@@ -282,13 +304,27 @@ textarea.in{min-height:90px;resize:vertical}
    Cloudflare server named in config.js. Everything is in rupees (₹).
    ========================================================= */
 const CFG = window.APP_CONFIG || {};
-const API = String(CFG.SERVER_URL || '/api');
+/* The practice space: the same page with ?practice in its address. It talks to
+   the server's practice records (/practice/api), a copy of the live app to try
+   things in, and keeps its sign-in on the device apart from the live app's. */
+const PRACTICE = /[?&]practice(=|&|$)/.test(location.search);
+const LIVE_API = String(CFG.SERVER_URL || '/api');
+const API = PRACTICE ? LIVE_API.replace(/\/api\/?$/, '/practice/api') : LIVE_API;
+const KEYP = PRACTICE ? 'practice:' : '';
+/* The other side: the practice space from the live app, or the live app from practice. */
+function practiceHref(on){
+  const q = new URLSearchParams(location.search);
+  if (on) q.set('practice', '1'); else q.delete('practice');
+  const qs = q.toString().replace(/practice=1/, 'practice');
+  return location.pathname + (qs ? '?' + qs : '') + location.hash;
+}
+const appTitle = () => (PRACTICE ? '🧪 Practice — ' : '') + ((S && S.settings.appName) || 'Book Sales');
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => [...(el || document).querySelectorAll(s)];
 const store = {
-  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
-  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
-  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+  get(k){ try{ return localStorage.getItem(KEYP + k); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(KEYP + k,v); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(KEYP + k); }catch(e){} }
 };
 let TOKEN = store.get('bs_token');
 let S = null;          // everything from the server
@@ -354,7 +390,7 @@ function derive(){
   D.sales.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : (b.id.slice(1) - a.id.slice(1)));
   S.expenses.forEach(x => x.amount = Number(x.amount) || 0);
   ['appName'].forEach(() => $$('.appName').forEach(e => e.textContent = S.settings.appName || 'Book Sales'));
-  document.title = S.settings.appName || 'Book Sales';
+  document.title = appTitle();
 }
 const bookName = id => id === 'DONATION' ? 'Donation' : (D.books[id] ? D.books[id].title : 'A removed book');
 const bookFull = b => esc(b.title) + (b.lang ? ' <span class="tag lang">' + esc(b.lang) + '</span>' : '');
@@ -402,6 +438,7 @@ function render(){
   $$('#nav a[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === (r.page === 'region' || r.page === 'event' ? 'home' : r.page)));
   $('#meName').textContent = 'Signed in as ' + S.me.name;
   const sl = $('#sheetLink'); sl.hidden = !S.sheetUrl; if (S.sheetUrl) sl.href = S.sheetUrl;
+  practiceBar();
   $('#hSub').textContent = S.settings.subtitle || '';
   const place = (r.page === 'region' || r.page === 'event') ? D.places[r.id] : null;
   if ((r.page === 'region' || r.page === 'event') && !place) { location.hash = '#/'; return; }
@@ -413,8 +450,26 @@ function render(){
   m.innerHTML = (pages[r.page] || pgHome)(place);
   window.scrollTo(0, keep);
   if (r.page === 'log' && (!LOG || LOGSTALE)) loadLog();
-  if (r.page === "settings" && !SHEET) loadSheet();
+  if (r.page === "settings" && !SHEET && !PRACTICE) loadSheet();
 }
+
+/* ---------- the practice space ---------- */
+function practiceBar(){
+  const bar = $('#practiceBar');
+  bar.hidden = !PRACTICE;
+  if (!PRACTICE) return;
+  const when = S.practice && S.practice.copiedAt;
+  bar.innerHTML = '<b>🧪 Practice space</b> — a copy of the real app to try things in, together. Nothing done here touches the real records or the spreadsheet.' +
+    (when ? ' <span class="pb-when">Copied from the live app ' + fmtWhen(when) + ' (IST).</span>' : '') +
+    ' <span class="pb-btns"><button type="button" class="btn sm" data-act="practiceReset">Start over from the live app</button>' +
+    '<a class="btn sm" href="' + esc(practiceHref(false)) + '">Leave practice</a></span>';
+}
+(function(){
+  const a = $('#practiceLink');
+  a.href = practiceHref(!PRACTICE);
+  if (PRACTICE) a.innerHTML = '<span class="ic">🧪</span>Leave Practice Space';
+  else { a.target = '_blank'; a.rel = 'noopener'; }
+})();
 
 /* ---------- shared pieces ---------- */
 function crumbs(place){
@@ -700,7 +755,8 @@ function pgSettings(){
     '<button class="btn gold" type="submit">Save settings</button></form>' +
     '<p style="color:var(--muted);font-size:13px;margin:12px 0 0">The two header pictures are files in the GitHub repository (public folder), named in config.js.</p>';
   let g;
-  if (!SHEET) g = '<div class="empty">Loading…</div>';
+  if (PRACTICE) g = '<p style="margin:0">The practice space has no Google spreadsheet. The real spreadsheet is connected from the live app\u2019s Settings.</p>';
+  else if (!SHEET) g = '<div class="empty">Loading…</div>';
   else g = '<p style="margin-top:0">A Google spreadsheet can keep a copy of every record, updated every minute. To connect one, paste these two lines into its script (see the setup guide):</p>' +
     '<label class="f"><span>App address (the Cloudflare server)</span><input class="in" readonly value="' + esc(API.replace(/\/api\/?$/, '')) + '" onclick="this.select()"></label>' +
     '<label class="f"><span>Link code</span><input class="in" readonly value="' + esc(SHEET.linkCode) + '" onclick="this.select()"></label>' +
@@ -925,6 +981,10 @@ document.addEventListener('click', async e => {
         else await call('saveEvent', { id, name: p.name, region: p.region, start: p.start, end: p.end, closed: !p.closed });
         return toast(p.closed ? 'Reopened' : 'Closed');
       }
+      case 'practiceReset': {
+        if (!await sure('Start the practice space over?', 'Everything everyone has done in practice is replaced by a fresh copy of the live app. The live app isn\u2019t changed.', 'Start over')) return;
+        await call('practiceReset'); return toast('Practice space started over from the live app');
+      }
       case 'deletePlace': {
         const p = D.places[id];
         if (!await sure('Delete ' + esc(p.name) + '?', 'This can\u2019t be undone.', 'Delete')) return;
@@ -1016,7 +1076,7 @@ async function showSignIn(){
   let hello;
   try { hello = await call('hello', {}, true); }
   catch (e) { lead.textContent = 'Could not reach the server.'; body.innerHTML = '<p>' + esc(e.message) + '</p><button class="btn gold" onclick="location.reload()">Try again</button>'; return; }
-  $$('.appName').forEach(e => e.textContent = hello.appName || 'Book Sales'); document.title = hello.appName || 'Book Sales';
+  $$('.appName').forEach(e => e.textContent = hello.appName || 'Book Sales'); document.title = (PRACTICE ? '🧪 Practice — ' : '') + (hello.appName || 'Book Sales');
   if (!hello.googleClientId) { lead.textContent = 'Google sign-in isn\u2019t set up yet.'; body.innerHTML = '<p>Put your Google Client ID in <b>wrangler.toml</b> (GOOGLE_CLIENT_ID), as the setup guide explains. A minute after saving it, reload this page.</p>'; return; }
   lead.textContent = hello.needsFirstPerson ? 'Welcome! Sign in with Google to set up the app. You will be its first person, and you can add everyone else afterwards.' : 'Please sign in with your Google account.';
   body.innerHTML = '<div id="gsiBtn" style="display:flex;justify-content:center;min-height:44px"></div><p class="err" style="color:var(--red);font-weight:600;text-align:center;margin:12px 0 0" hidden></p>' +

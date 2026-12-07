@@ -209,6 +209,40 @@ ok('an older "added a book" entry can be undone', ob.can && U(ob).ok && !st().bo
 ok('an older "added a region" entry can be undone', orr.can && U(orr).ok && !st().regions.some(x => x.id === Rold));
 ok('an older entry the app can’t trace can be taken out', !os.can && A('removeLog', { id: os.id }).ok && !entry(/^Sold at Somewhere/));
 
+// ---- the practice space (spaces.js): a copy of the live records, kept apart ----
+{
+  const P = (action, d, token) => db.askPractice(Object.assign({ action, token }, d));
+  const liveBefore = JSON.stringify(db.store.dump().rec);
+  const liveVer = A('ver').ver;
+  ok('the live app refuses Start over', !A('practiceReset').ok);
+  ok('a made-up "practice" from outside is ignored by the live app', !ask({ action: 'practiceReset', token: tok, practice: true }).ok);
+  let h = await P('hello');
+  ok('practice copies the live records the first time', h.ok && !h.needsFirstPerson, JSON.stringify(h));
+  ok('a live sign-in does not open practice', (await P('state', {}, tok)).signedOut);
+  let pr = await P('signIn', { idToken: await db.google('gita@gmail.com', 'Gita') });
+  const ptok = pr.token;
+  ok('people on the live list can sign in to practice', pr.ok && ptok);
+  let ps = (await P('state', {}, ptok)).state;
+  const ls = A('state').state;
+  ok('practice has the same books, places, stock, sales and expenses', JSON.stringify([ps.books, ps.regions, ps.events, ps.moves, ps.sales, ps.expenses, ps.people]) === JSON.stringify([ls.books, ls.regions, ls.events, ls.moves, ls.sales, ls.expenses, ls.people]));
+  ok('practice says when it was copied', ps.practice && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(ps.practice.copiedAt) && !ls.practice);
+  ok('practice shows no spreadsheet link', ps.sheetUrl === '');
+  ok('practice has the same Activity Log', (await P('log', {}, ptok)).log.length === A('log').log.length);
+  ok('practice version is past the live one', ps.ver > liveVer);
+  pr = await P('saveBook', { book: { title: 'Practice Only Book', lang: 'English', price: 10 } }, ptok);
+  ok('a book added in practice', pr.ok && pr.state.books.some(b => b.title === 'Practice Only Book'));
+  ok('new ids carry on from the live ones', !ls.books.some(b => b.id === pr.id) && Number(pr.id.slice(1)) > Math.max(...ls.books.map(b => Number(b.id.slice(1)))));
+  A('saveBook', { book: { title: 'Live Book', lang: 'English', price: 10 } });
+  ok('the live app never sees practice changes', !A('state').state.books.some(b => b.title === 'Practice Only Book'));
+  ok('the practice space has no spreadsheet', !(await P('sheetInfo', {}, ptok)).ok && !(await P('sheetExport', { code: A('sheetInfo').linkCode })).ok);
+  ok('practice does not have the live link code', !db.practiceStore.getProp('linkCode'));
+  pr = await P('practiceReset', {}, ptok);
+  ok('Start over brings a fresh copy of the live app', pr.ok && !pr.state.books.some(b => b.title === 'Practice Only Book') && pr.state.books.some(b => b.title === 'Live Book'));
+  ok('Start over keeps practice signed in', (await P('state', {}, ptok)).ok);
+  ok('Start over needs a sign-in', (await P('practiceReset', {})).signedOut);
+  ok('the live records were only read, never changed by practice', JSON.parse(liveBefore).every(r => db.store.dump().rec.some(x => x.n === r.n && x.data === r.data)));
+}
+
 ok('sign out ends the session', A('signOut').ok && A('state').signedOut);
 t.forEach(([n, k]) => console.log((k ? 'PASS ' : 'FAIL ') + n));
 if (t.some(x => !x[1])) process.exitCode = 1;

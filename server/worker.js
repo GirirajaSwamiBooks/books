@@ -5,7 +5,8 @@
    - Every request goes to ONE Durable Object ("Records"), which answers them
      one at a time, so two phones saving together can never clash. */
 import { DurableObject } from 'cloudflare:workers';
-import { answer } from './app.js';
+import { answer, practiceLoad } from './app.js';
+import { askPractice } from './spaces.js';
 import { makeStore } from './store.js';
 import { verifyGoogle } from './auth.js';
 
@@ -17,6 +18,10 @@ export class Records extends DurableObject {
     this.db.tx = f => ctx.storage.transactionSync(f);
   }
   async fetch(request) {
+    const path = new URL(request.url).pathname;
+    // For the practice space (spaces.js): hand over a copy, or take one in.
+    if (path === '/dump') return Response.json(this.db.dump());
+    if (path === '/load') return Response.json(practiceLoad(this.db, await request.json()));
     return Response.json(answer(this.db, await request.text()));
   }
 }
@@ -26,22 +31,26 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === '/api') {
+    // /api is the live app; /practice/api is the practice space (its own records, spaces.js).
+    if (url.pathname === '/api' || url.pathname === '/practice/api') {
       if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
       if (request.method !== 'POST') return new Response('The Book Sales server is running.', { headers: CORS });
       let body;
       try { body = JSON.parse(await request.text() || '{}'); } catch (e) { body = {}; }
       // Only this code may say who someone is: never trust it from the outside.
-      delete body.verified;
+      delete body.verified; delete body.practice;
       body.googleClientId = env.GOOGLE_CLIENT_ID || '';
       if (body.idToken) {
         try { body.verified = await verifyGoogle(body.idToken, env.GOOGLE_CLIENT_ID, { jwks: env.TEST_JWKS }); }
         catch (e) { return Response.json({ ok: false, error: e.message }, { headers: CORS }); }
         delete body.idToken;
       }
-      const records = env.RECORDS.get(env.RECORDS.idFromName('main'));
-      const r = await records.fetch('https://records/api', { method: 'POST', body: JSON.stringify(body) });
-      return new Response(r.body, { headers: Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, CORS) });
+      const call = async (space, path, payload) => {
+        const records = env.RECORDS.get(env.RECORDS.idFromName(space));
+        return (await records.fetch('https://records' + path, { method: 'POST', body: JSON.stringify(payload) })).json();
+      };
+      const out = url.pathname === '/api' ? await call('main', '/api', body) : await askPractice(body, call);
+      return Response.json(out, { headers: Object.assign({ 'Cache-Control': 'no-store' }, CORS) });
     }
     return new Response('The Book Sales server is running. The app itself is on GitHub Pages.', { headers: CORS });
   }

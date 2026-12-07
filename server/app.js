@@ -43,8 +43,15 @@ var DEFAULT_SETTINGS = {
 
 var PUBLIC = { hello: 1, firstPerson: 1, signIn: 1, sheetExport: 1 };
 
+var PRACTICE_ = false;                     // true for the practice space (worker.js sets it, never the page)
+var SHEET_ACTIONS = { sheetExport: 1, sheetInfo: 1, newLinkCode: 1 };
+
 function handle_(req) {
   var a = String(req.action || '');
+  PRACTICE_ = !!req.practice;
+  // The practice space gets its copy of the live records the first time it is used (spaces.js).
+  if (PRACTICE_ && !DB.getProp('practiceCopiedAt')) return { ok: false, needCopy: true, error: 'The practice space is still being set up. Please try again.' };
+  if (PRACTICE_ && SHEET_ACTIONS[a]) return { ok: false, error: 'The practice space has no Google spreadsheet. The real spreadsheet is untouched.' };
   if (!ACTIONS[a]) throw new Error('Unknown request: ' + a);
   if (!PUBLIC[a]) {
     var me = who_(req.token);
@@ -87,6 +94,11 @@ var ACTIONS = {
   signOut: function (r) { DB.delProp('S:' + r.token); return { noBump: true }; },
 
   state: function (r) { return { ok: true, state: state_(r.me) }; },
+  // Practice: start over from a fresh copy of the live records (spaces.js does the copying).
+  practiceReset: function () {
+    if (!PRACTICE_) throw new Error('This is the live app, not the practice space.');
+    return { wantCopy: true, noBump: true };
+  },
   log: function () {
     // Entries from before Delete existed get an id now, so they can have a Delete button too.
     rows_('Activity Log').filter(function (x) { return !x.id; }).forEach(function (x) { x.id = nextId_('Activity Log', 'A'); put_('Activity Log', x); });
@@ -649,7 +661,8 @@ function state_(me) {
   var strip = function (list, keys) { return list.map(function (x) { var o = {}; keys.forEach(function (k) { o[k] = x[k]; }); return o; }); };
   return {
     ver: ver_(),
-    sheetUrl: DB.getProp('sheetUrl') || '',
+    sheetUrl: PRACTICE_ ? '' : (DB.getProp('sheetUrl') || ''),
+    practice: PRACTICE_ ? { copiedAt: DB.getProp('practiceCopiedAt') || '' } : null,
     me: { name: me.name, login: me.login },
     settings: settings_(),
     people: people_().map(function (p) { return { name: p.name, login: p.login }; }),
@@ -854,6 +867,23 @@ function num_(v) { var n = Number(String(v === undefined || v === null ? '' : v)
 function norm_(s) { return String(s || '').trim().toLowerCase(); }
 function clip_(s, n) { return String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n); }
 function cleanDate_(s) { s = String(s || '').trim(); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''; }
+
+/* The practice space's copy (spaces.js): every live record and setting replaces
+   practice's, except the live sign-ins and the spreadsheet link. Practice keeps
+   its own sign-ins, and its version moves past both so every device refetches. */
+var NOT_COPIED_ = /^(S:|linkCode$|sheetUrl$|sheetSeen$|practiceCopiedAt$)/;
+export function practiceLoad(db, dump) {
+  return (db.tx || function (f) { return f(); })(function () {
+    var oldVer = Number(db.getProp('ver') || 0), liveVer = 0;
+    db.clearRecs();
+    (dump.rec || []).forEach(function (r) { db.addAt(r.n, r.tab, r.data); });
+    db.allProps().forEach(function (p) { if (!/^S:/.test(p.k)) db.delProp(p.k); });
+    (dump.prop || []).forEach(function (p) { if (p.k === 'ver') liveVer = Number(p.v) || 0; else if (!NOT_COPIED_.test(p.k)) db.setProp(p.k, p.v); });
+    db.setProp('ver', String(Math.max(oldVer, liveVer) + 1));
+    db.setProp('practiceCopiedAt', now_());
+    return { ok: true };
+  });
+}
 
 /* One request in, one answer out. */
 export function answer(db, body) {

@@ -2,7 +2,8 @@
    same front door as server/worker.js (Google sign-ins checked by auth.js). */
 import { DatabaseSync } from 'node:sqlite';
 import { makeStore } from '../server/store.js';
-import { answer } from '../server/app.js';
+import { answer, practiceLoad } from '../server/app.js';
+import { askPractice } from '../server/spaces.js';
 import { verifyGoogle } from '../server/auth.js';
 
 export const CLIENT_ID = 'test-client.apps.googleusercontent.com';
@@ -35,12 +36,34 @@ export function db() {
   const checked = new Map();
   const front = (body, verified) => {
     body = typeof body === 'string' ? JSON.parse(body || '{}') : Object.assign({}, body);
-    delete body.verified; body.googleClientId = CLIENT_ID;
+    delete body.verified; delete body.practice; body.googleClientId = CLIENT_ID;
     if (body.idToken) { if (!verified) return { ok: false, error: 'not checked' }; body.verified = verified; delete body.idToken; }
     return answer(store, JSON.stringify(body));
   };
+  /* The practice space, as worker.js does it (spaces.js): its own records, copied from these. */
+  let prac = null;
+  const practiceDb = () => prac || (prac = db());
+  const call = async (space, path, payload) => {
+    const st = space === 'main' ? store : practiceDb().store;
+    if (path === '/dump') return JSON.parse(JSON.stringify(st.dump()));
+    if (path === '/load') return practiceLoad(st, payload);
+    return JSON.parse(JSON.stringify(answer(st, JSON.stringify(payload))));
+  };
+  const frontPractice = async (body, verified) => {
+    body = Object.assign({}, body); delete body.verified; delete body.practice; body.googleClientId = CLIENT_ID;
+    if (body.idToken) { if (!verified) return { ok: false, error: 'not checked' }; body.verified = verified; delete body.idToken; }
+    return askPractice(body, call);
+  };
   return {
-    exec,
+    exec, store,
+    get practiceStore() { return practiceDb().store; },
+    /* the practice space's front door (/practice/api), Google check included */
+    askPractice: async body => {
+      const b = typeof body === 'string' ? JSON.parse(body || '{}') : body;
+      let v = null;
+      if (b.idToken) { v = checked.get(b.idToken); if (!v) { try { v = await verifyGoogle(b.idToken, CLIENT_ID, { jwks: JWKS }); } catch (e) { return { ok: false, error: e.message }; } } }
+      return frontPractice(b, v);
+    },
     /* like the worker, for requests with no sign-in token (or one checked by `google`) */
     ask: body => { const b = typeof body === 'string' ? JSON.parse(body || '{}') : body; return front(b, b.idToken && checked.get(b.idToken)); },
     /* the worker's full path, Google check included */

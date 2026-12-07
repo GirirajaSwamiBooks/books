@@ -22,10 +22,16 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     // The screens come from public/ (as GitHub Pages serves them); the server is either
     // the rules in this process, or the real Cloudflare runtime (REAL=http://127.0.0.1:8787).
     const api = REAL ? REAL.replace(/\/$/, '') + '/api' : API;
+    const papi = api.replace(/\/api$/, '/practice/api');
     await page.route('**/*', async route => {
       const u = route.request().url();
       if (/accounts\.google\.com\/gsi/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: FAKE_GSI });
       // (Chrome won't let a page reach a server on this computer directly, so the test passes the request on.)
+      // The practice space: its own records on the same server (/practice/api).
+      if (u.startsWith(papi)) {
+        const body = REAL ? await (await fetch(papi, { method: 'POST', body: route.request().postData() || '{}' })).text() : JSON.stringify(await g.askPractice(route.request().postData() || '{}'));
+        return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body });
+      }
       if (REAL && u.startsWith(api)) { const r = await fetch(api, { method: 'POST', body: route.request().postData() || '{}' });
         if (r.headers.get('access-control-allow-origin') !== '*') errors.push('the server did not allow other sites (CORS)');
         return route.fulfill({ status: r.status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: await r.text() }); }
@@ -34,7 +40,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
         const rel = new URL(u).pathname.slice(1) || 'index.html';
         const f = path.join(ROOT, rel);
         if (rel === 'config.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace(/SERVER_URL:\s*'[^']*'/, "SERVER_URL: '" + api + "'") });
-        if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : rel.endsWith('.png') ? 'image/png' : 'text/javascript' });
+        if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : rel.endsWith('.png') ? 'image/png' : rel.endsWith('.jpeg') ? 'image/jpeg' : 'text/javascript' });
         return route.fulfill({ status: 404, body: '' });
       }
       return route.fulfill({ status: 204, body: '' });
@@ -202,6 +208,45 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('Settings shows the Google link code', await pg.evaluate(() => /Link code/.test(document.body.textContent) && !!SHEET && SHEET.linkCode.length === 24));
     await shot(pg, 'c-settings');
     ok('1280px: settings fit', await fits(pg));
+    // ---- the practice space ----
+    ok('the menu has Advanced › Practice Space, opening in a new tab', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'), h = a.previousElementSibling;
+      return h.textContent === 'Advanced' && a.offsetParent && /[?&]practice(&|#|$)/.test(a.getAttribute('href')) && a.target === '_blank'; }));
+    ok('the live app has no practice banner or practice colour', await pg.evaluate(() => document.querySelector('#practiceBar').hidden && !document.documentElement.classList.contains('practice')));
+    const liveBg = await pg.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const liveBooks = await pg.evaluate(() => S.books.length);
+    await pg.context().close();
+    for (const [w, phone, tag] of [[390, true, 'p'], [1280, false, 'c']]) {
+      pg = await open(w, phone);
+      await pg.goto('http://app.test/index.html?practice'); await wait(500);
+      ok(w + 'px: practice asks to sign in on its own (sign-ins kept apart)', await pg.isVisible('#fakeGsi'));
+      await pg.click('#fakeGsi'); await wait(700);
+      ok(w + 'px: practice opens with a copy of the live records', await pg.evaluate(n => S.books.length === n && S.practice && !!S.practice.copiedAt, liveBooks));
+      ok(w + 'px: practice has its own background colour', await pg.evaluate(bg => getComputedStyle(document.body).backgroundColor !== bg && getComputedStyle(document.body).backgroundColor === 'rgb(255, 243, 196)', liveBg));
+      ok(w + 'px: the striped banner says when it was copied, with Start over and Leave practice', await pg.evaluate(() => { const b = document.querySelector('#practiceBar');
+        return !b.hidden && /Copied from the live app/.test(b.textContent) && !!b.querySelector('[data-act=practiceReset]') && /Leave practice/.test(b.textContent); }));
+      ok(w + 'px: the tab title and icon say Practice', await pg.evaluate(() => document.title.startsWith('🧪 Practice') && /favicon-practice/.test(document.querySelector('link[rel=icon]').href)));
+      ok(w + 'px: the sign-in is kept apart from the live app\u2019s', await pg.evaluate(() => !!localStorage.getItem('practice:bs_token') && !localStorage.getItem('bs_token')));
+      ok(w + 'px: the menu offers Leave Practice Space', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'); return /Leave Practice Space/.test(a.textContent) && !/practice/.test(a.getAttribute('href')); }));
+      await shot(pg, tag + '-practice-home');
+      ok(w + 'px: practice home fits', await fits(pg));
+      if (phone) {
+        await pg.click('#menuBtn'); await wait(300); await shot(pg, 'p-practice-menu'); await pg.evaluate(() => document.body.classList.remove('nav-open')); await wait(200);
+        await pg.click('text=＋ Add Region'); await pg.fill('.modal [name=name]', 'Practice Region'); await pg.click('.modal .ok'); await wait(600);
+        ok('a region added in practice', await pg.evaluate(() => S.regions.some(r => r.name === 'Practice Region')));
+        await pg.evaluate(() => location.hash = '#/settings'); await wait(300);
+        ok('practice Settings says there is no spreadsheet', await pg.isVisible('text=The practice space has no Google spreadsheet'));
+        ok('390px: practice settings fit', await fits(pg));
+        await shot(pg, 'p-practice-settings');
+        await pg.click('#practiceBar [data-act=practiceReset]'); await wait(200);
+        ok('Start over asks first', await pg.isVisible('.modal >> text=Start the practice space over?'));
+        await pg.click('.modal .ok'); await wait(900);
+        ok('Start over brings back the live records', await pg.evaluate(() => !S.regions.some(r => r.name === 'Practice Region')));
+      }
+      await pg.context().close();
+    }
+    pg = await open(1280, false);
+    await pg.goto('http://app.test/index.html'); await wait(300); await pg.click('#fakeGsi'); await wait(700);
+    ok('the live app never saw the practice region', await pg.evaluate(() => S.regions.length > 0 && !S.regions.some(r => r.name === 'Practice Region')));
     await pg.context().close();
   } catch (e) { try { const ps = browser.contexts().flatMap(c => c.pages()); if (ps[0]) { await ps[0].screenshot({ path: path.join(OUT, 'stopped.png') }); console.log(await ps[0].evaluate(() => [...document.querySelectorAll('.err')].map(e => e.textContent).join(' | '))); } } catch (z) {} console.log('STOPPED:', e.message.split('\n').slice(0, 8).join('\n')); t.push(['ran to the end', false]); }
   ok('no errors in the page', !errors.length); if (errors.length) console.log(errors);

@@ -51,3 +51,10 @@ npm test                  # rules, spreadsheet copy, and every screen on phone a
   Everyone on the list can do everything. If roles are ever needed, `handle_()` in `server/app.js`
   is the one place every request passes through.
 - All requests go through one Durable Object, so saves never clash; each action is all-or-nothing.
+- The practice space (menu: Advanced › Practice Space) is the same page with `?practice` in its
+  address. It talks to `/practice/api`, a second Durable Object ("practice") on the same server
+  (`server/spaces.js`). The first time it is used, and on "Start over from the live app", it gets a
+  full copy of the live records (`practiceLoad` in `server/app.js`), keeping its own sign-ins and
+  never the spreadsheet link. Nothing in practice reaches the live records or the spreadsheet. The
+  page keeps its device storage under `practice:` and shows a yellow background, a striped banner
+  and its own tab icon (`favicon-practice.png`, `apple-touch-icon-practice.png`).
