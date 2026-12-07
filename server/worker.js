@@ -64,8 +64,8 @@ export default {
     }
     // The page an invoice's QR code opens: /verify?i=<sale>&k=<check code> (or /practice/verify).
     if (url.pathname === '/verify' || url.pathname === '/practice/verify') {
-      const space = url.pathname === '/verify' ? 'main' : 'practice';
-      const records = env.RECORDS.get(env.RECORDS.idFromName(space));
+      const space = url.pathname === '/verify' && !env.PRACTICE ? 'main' : 'practice';
+      const records = recordsOf(env, space);
       const body = { action: 'verifyInvoice', id: url.searchParams.get('i') || '', k: url.searchParams.get('k') || '', practice: space === 'practice' };
       const r = await (await records.fetch('https://records/api', { method: 'POST', body: JSON.stringify(body) })).json();
       return new Response(verifyPage(r, space === 'practice'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
