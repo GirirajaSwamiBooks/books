@@ -870,15 +870,30 @@ function cleanDate_(s) { s = String(s || '').trim(); return /^\d{4}-\d{2}-\d{2}$
 
 /* The practice space's copy (spaces.js): every live record and setting replaces
    practice's, except the live sign-ins and the spreadsheet link. Practice keeps
-   its own sign-ins, and its version moves past both so every device refetches. */
+   its own sign-ins, and its version moves past both so every device refetches.
+   Only what differs is written (Cloudflare counts every row written): records and
+   settings practice already has unchanged are left alone. */
 var NOT_COPIED_ = /^(S:|linkCode$|sheetUrl$|sheetSeen$|practiceCopiedAt$)/;
 export function practiceLoad(db, dump) {
   return (db.tx || function (f) { return f(); })(function () {
     var oldVer = Number(db.getProp('ver') || 0), liveVer = 0;
-    db.clearRecs();
-    (dump.rec || []).forEach(function (r) { db.addAt(r.n, r.tab, r.data); });
-    db.allProps().forEach(function (p) { if (!/^S:/.test(p.k)) db.delProp(p.k); });
-    (dump.prop || []).forEach(function (p) { if (p.k === 'ver') liveVer = Number(p.v) || 0; else if (!NOT_COPIED_.test(p.k)) db.setProp(p.k, p.v); });
+    var have = {}, want = {};
+    db.allRecs().forEach(function (r) { have[r.n] = r; });
+    (dump.rec || []).forEach(function (r) {
+      var h = have[r.n]; want[r.n] = 1;
+      if (!h) db.addAt(r.n, r.tab, r.data);
+      else if (h.tab !== r.tab) { db.del(r.n); db.addAt(r.n, r.tab, r.data); }
+      else if (h.data !== r.data) db.put(r.n, r.data);
+    });
+    Object.keys(have).forEach(function (n) { if (!want[n]) db.del(Number(n)); });
+    var hp = {}, wp = {};
+    db.allProps().forEach(function (p) { hp[p.k] = p.v; });
+    (dump.prop || []).forEach(function (p) {
+      if (p.k === 'ver') { liveVer = Number(p.v) || 0; return; }
+      if (NOT_COPIED_.test(p.k)) return;
+      wp[p.k] = 1; if (hp[p.k] !== p.v) db.setProp(p.k, p.v);
+    });
+    Object.keys(hp).forEach(function (k) { if (!wp[k] && !/^(S:|ver$|practiceCopiedAt$)/.test(k)) db.delProp(k); });
     db.setProp('ver', String(Math.max(oldVer, liveVer) + 1));
     db.setProp('practiceCopiedAt', now_());
     return { ok: true };

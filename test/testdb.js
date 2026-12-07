@@ -57,6 +57,8 @@ export function db() {
   return {
     exec, store,
     get practiceStore() { return practiceDb().store; },
+    /* rows changed in practice so far (SQLite's own count), to check how little is written */
+    practiceChanges: () => practiceDb().exec('SELECT total_changes() AS c')[0].c,
     /* the practice space's front door (/practice/api), Google check included */
     askPractice: async body => {
       const b = typeof body === 'string' ? JSON.parse(body || '{}') : body;

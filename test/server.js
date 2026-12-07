@@ -236,9 +236,14 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('the live app never sees practice changes', !A('state').state.books.some(b => b.title === 'Practice Only Book'));
   ok('the practice space has no spreadsheet', !(await P('sheetInfo', {}, ptok)).ok && !(await P('sheetExport', { code: A('sheetInfo').linkCode })).ok);
   ok('practice does not have the live link code', !db.practiceStore.getProp('linkCode'));
+  const before = db.practiceChanges();
   pr = await P('practiceReset', {}, ptok);
+  const written = db.practiceChanges() - before;
+  ok('Start over writes only what differs', written <= 8, written + ' rows');
   ok('Start over brings a fresh copy of the live app', pr.ok && !pr.state.books.some(b => b.title === 'Practice Only Book') && pr.state.books.some(b => b.title === 'Live Book'));
   ok('Start over keeps practice signed in', (await P('state', {}, ptok)).ok);
+  const b2 = db.practiceChanges(); await P('practiceReset', {}, ptok);
+  ok('Start over with nothing changed writes just the version and the time', db.practiceChanges() - b2 === 2, (db.practiceChanges() - b2) + ' rows');
   ok('Start over needs a sign-in', (await P('practiceReset', {})).signedOut);
   ok('the live records were only read, never changed by practice', JSON.parse(liveBefore).every(r => db.store.dump().rec.some(x => x.n === r.n && x.data === r.data)));
 }

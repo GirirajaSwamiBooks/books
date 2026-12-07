@@ -14,7 +14,7 @@ export function makeStore(exec) {
     delProp: k => { exec('DELETE FROM prop WHERE k = ?', k); },
     /* The practice space (spaces.js): every record and setting, and putting a copy back. */
     dump: () => ({ rec: exec('SELECT n, tab, data FROM rec ORDER BY n'), prop: exec('SELECT k, v FROM prop') }),
-    clearRecs: () => { exec('DELETE FROM rec'); },
+    allRecs: () => exec('SELECT n, tab, data FROM rec'),
     addAt: (n, tab, data) => { exec('INSERT INTO rec (n, tab, data) VALUES (?, ?, ?)', n, tab, data); },
     allProps: () => exec('SELECT k, v FROM prop'),
     props: prefix => { const o = {}; exec('SELECT k, v FROM prop WHERE k LIKE ?', prefix + '%').forEach(r => { o[r.k] = r.v; }); return o; }
