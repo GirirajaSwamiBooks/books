@@ -54,7 +54,8 @@ function handle_(req) {
   if (PRACTICE_ && SHEET_ACTIONS[a]) return { ok: false, error: 'The practice space has no Google spreadsheet. The real spreadsheet is untouched.' };
   if (!ACTIONS[a]) throw new Error('Unknown request: ' + a);
   if (!PUBLIC[a]) {
-    var me = who_(req.token);
+    // Practice uses the live sign-in: spaces.js checks it with the live records and passes the login.
+    var me = PRACTICE_ ? (req.asLogin ? person_(norm_(req.asLogin)) : null) : who_(req.token);
     if (!me) return { ok: false, signedOut: true, error: 'Please sign in again.' };
     req.me = me;
   }
@@ -898,6 +899,13 @@ export function practiceLoad(db, dump) {
     db.setProp('practiceCopiedAt', now_());
     return { ok: true };
   });
+}
+
+/* Whose live sign-in this is (for the practice space, spaces.js). Only reads. */
+export function whoIs(db, token) {
+  DB = db; CACHE_ = {};
+  var p = who_(token);
+  return { login: p ? p.login : '' };
 }
 
 /* One request in, one answer out. */

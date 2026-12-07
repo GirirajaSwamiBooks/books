@@ -5,7 +5,7 @@
    - Every request goes to ONE Durable Object ("Records"), which answers them
      one at a time, so two phones saving together can never clash. */
 import { DurableObject } from 'cloudflare:workers';
-import { answer, practiceLoad } from './app.js';
+import { answer, practiceLoad, whoIs } from './app.js';
 import { askPractice } from './spaces.js';
 import { makeStore } from './store.js';
 import { verifyGoogle } from './auth.js';
@@ -22,6 +22,7 @@ export class Records extends DurableObject {
     // For the practice space (spaces.js): hand over a copy, or take one in.
     if (path === '/dump') return Response.json(this.db.dump());
     if (path === '/load') return Response.json(practiceLoad(this.db, await request.json()));
+    if (path === '/who') return Response.json(whoIs(this.db, (await request.json()).token));
     return Response.json(answer(this.db, await request.text()));
   }
 }
@@ -38,7 +39,7 @@ export default {
       let body;
       try { body = JSON.parse(await request.text() || '{}'); } catch (e) { body = {}; }
       // Only this code may say who someone is: never trust it from the outside.
-      delete body.verified; delete body.practice;
+      delete body.verified; delete body.practice; delete body.asLogin;
       body.googleClientId = env.GOOGLE_CLIENT_ID || '';
       if (body.idToken) {
         try { body.verified = await verifyGoogle(body.idToken, env.GOOGLE_CLIENT_ID, { jwks: env.TEST_JWKS }); }

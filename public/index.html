@@ -306,11 +306,10 @@ textarea.in{min-height:90px;resize:vertical}
 const CFG = window.APP_CONFIG || {};
 /* The practice space: the same page with ?practice in its address. It talks to
    the server's practice records (/practice/api), a copy of the live app to try
-   things in, and keeps its sign-in on the device apart from the live app's. */
+   things in. It uses the live app's sign-in, so it opens straight away. */
 const PRACTICE = /[?&]practice(=|&|$)/.test(location.search);
 const LIVE_API = String(CFG.SERVER_URL || '/api');
 const API = PRACTICE ? LIVE_API.replace(/\/api\/?$/, '/practice/api') : LIVE_API;
-const KEYP = PRACTICE ? 'practice:' : '';
 /* The other side: the practice space from the live app, or the live app from practice. */
 function practiceHref(on){
   const q = new URLSearchParams(location.search);
@@ -322,9 +321,9 @@ const appTitle = () => (PRACTICE ? '🧪 Practice — ' : '') + ((S && S.setting
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => [...(el || document).querySelectorAll(s)];
 const store = {
-  get(k){ try{ return localStorage.getItem(KEYP + k); }catch(e){ return null; } },
-  set(k,v){ try{ localStorage.setItem(KEYP + k,v); }catch(e){} },
-  del(k){ try{ localStorage.removeItem(KEYP + k); }catch(e){} }
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
 };
 let TOKEN = store.get('bs_token');
 let S = null;          // everything from the server

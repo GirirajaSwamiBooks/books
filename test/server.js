@@ -218,10 +218,14 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('a made-up "practice" from outside is ignored by the live app', !ask({ action: 'practiceReset', token: tok, practice: true }).ok);
   let h = await P('hello');
   ok('practice copies the live records the first time', h.ok && !h.needsFirstPerson, JSON.stringify(h));
-  ok('a live sign-in does not open practice', (await P('state', {}, tok)).signedOut);
+  ok('the live sign-in opens practice, no second sign-in', (await P('state', {}, tok)).ok);
+  ok('a made-up login from outside is ignored by practice', (await P('state', { asLogin: 'gita@gmail.com' })).signedOut);
   let pr = await P('signIn', { idToken: await db.google('gita@gmail.com', 'Gita') });
   const ptok = pr.token;
-  ok('people on the live list can sign in to practice', pr.ok && ptok);
+  ok('signing in from practice signs in to the live app too', pr.ok && ptok && A('state', { token: ptok }).ok);
+  const pBefore = db.practiceChanges();
+  await P('state', {}, ptok); await P('ver', {}, ptok);
+  ok('opening practice writes nothing', db.practiceChanges() === pBefore);
   let ps = (await P('state', {}, ptok)).state;
   const ls = A('state').state;
   ok('practice has the same books, places, stock, sales and expenses', JSON.stringify([ps.books, ps.regions, ps.events, ps.moves, ps.sales, ps.expenses, ps.people]) === JSON.stringify([ls.books, ls.regions, ls.events, ls.moves, ls.sales, ls.expenses, ls.people]));

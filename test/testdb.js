@@ -2,7 +2,7 @@
    same front door as server/worker.js (Google sign-ins checked by auth.js). */
 import { DatabaseSync } from 'node:sqlite';
 import { makeStore } from '../server/store.js';
-import { answer, practiceLoad } from '../server/app.js';
+import { answer, practiceLoad, whoIs } from '../server/app.js';
 import { askPractice } from '../server/spaces.js';
 import { verifyGoogle } from '../server/auth.js';
 
@@ -36,7 +36,7 @@ export function db() {
   const checked = new Map();
   const front = (body, verified) => {
     body = typeof body === 'string' ? JSON.parse(body || '{}') : Object.assign({}, body);
-    delete body.verified; delete body.practice; body.googleClientId = CLIENT_ID;
+    delete body.verified; delete body.practice; delete body.asLogin; body.googleClientId = CLIENT_ID;
     if (body.idToken) { if (!verified) return { ok: false, error: 'not checked' }; body.verified = verified; delete body.idToken; }
     return answer(store, JSON.stringify(body));
   };
@@ -47,10 +47,11 @@ export function db() {
     const st = space === 'main' ? store : practiceDb().store;
     if (path === '/dump') return JSON.parse(JSON.stringify(st.dump()));
     if (path === '/load') return practiceLoad(st, payload);
+    if (path === '/who') return whoIs(st, payload.token);
     return JSON.parse(JSON.stringify(answer(st, JSON.stringify(payload))));
   };
   const frontPractice = async (body, verified) => {
-    body = Object.assign({}, body); delete body.verified; delete body.practice; body.googleClientId = CLIENT_ID;
+    body = Object.assign({}, body); delete body.verified; delete body.practice; delete body.asLogin; body.googleClientId = CLIENT_ID;
     if (body.idToken) { if (!verified) return { ok: false, error: 'not checked' }; body.verified = verified; delete body.idToken; }
     return askPractice(body, call);
   };

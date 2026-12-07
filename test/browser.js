@@ -217,15 +217,18 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.context().close();
     for (const [w, phone, tag] of [[390, true, 'p'], [1280, false, 'c']]) {
       pg = await open(w, phone);
-      await pg.goto('http://app.test/index.html?practice'); await wait(500);
-      ok(w + 'px: practice asks to sign in on its own (sign-ins kept apart)', await pg.isVisible('#fakeGsi'));
-      await pg.click('#fakeGsi'); await wait(700);
+      if (phone) { await pg.goto('http://app.test/index.html?practice'); await wait(500);
+        ok('practice opened without a sign-in asks for one', await pg.isVisible('#fakeGsi'));
+        await pg.click('#fakeGsi'); await wait(700);
+      } else { await pg.goto('http://app.test/index.html'); await wait(300); await pg.click('#fakeGsi'); await wait(700);
+        await pg.goto('http://app.test/index.html?practice'); await wait(700);
+        ok('signed in to the live app, practice opens straight away', await pg.isVisible('#main') && !(await pg.isVisible('#fakeGsi'))); }
       ok(w + 'px: practice opens with a copy of the live records', await pg.evaluate(n => S.books.length === n && S.practice && !!S.practice.copiedAt, liveBooks));
       ok(w + 'px: practice has its own background colour', await pg.evaluate(bg => getComputedStyle(document.body).backgroundColor !== bg && getComputedStyle(document.body).backgroundColor === 'rgb(255, 243, 196)', liveBg));
       ok(w + 'px: the striped banner says when it was copied, with Start over and Leave practice', await pg.evaluate(() => { const b = document.querySelector('#practiceBar');
         return !b.hidden && /Copied from the live app/.test(b.textContent) && !!b.querySelector('[data-act=practiceReset]') && /Leave practice/.test(b.textContent); }));
       ok(w + 'px: the tab title and icon say Practice', await pg.evaluate(() => document.title.startsWith('🧪 Practice') && /favicon-practice/.test(document.querySelector('link[rel=icon]').href)));
-      ok(w + 'px: the sign-in is kept apart from the live app\u2019s', await pg.evaluate(() => !!localStorage.getItem('practice:bs_token') && !localStorage.getItem('bs_token')));
+      ok(w + 'px: practice and the live app share one sign-in', await pg.evaluate(() => !!localStorage.getItem('bs_token')));
       ok(w + 'px: the menu offers Leave Practice Space', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'); return /Leave Practice Space/.test(a.textContent) && !/practice/.test(a.getAttribute('href')); }));
       await shot(pg, tag + '-practice-home');
       ok(w + 'px: practice home fits', await fits(pg));
