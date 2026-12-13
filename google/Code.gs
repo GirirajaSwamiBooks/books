@@ -75,7 +75,8 @@ function draw_(ss, name, rows, position) {
   if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
   if (sh.getMaxRows() < grid.length + 1) sh.insertRowsAfter(sh.getMaxRows(), grid.length + 1 - sh.getMaxRows());
   sh.getRange(1, 1, grid.length, width).setValues(grid);
-  sh.getRange(1, 1, 1, width).setFontWeight('bold').setBackground(null).setFontColor('#b00020');
-  sh.getRange(2, 1, 1, width).setFontWeight('bold').setBackground('#f6e7cc').setFontColor(null);
+  sh.getRange(1, 1, 2, sh.getMaxColumns()).clearFormat();
+  sh.getRange(1, 1).setFontWeight('bold').setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW);
+  sh.getRange(2, 1, 1, width).setFontWeight('bold').setBackground('#f6e7cc');
   sh.setFrozenRows(2);
 }
