@@ -475,7 +475,7 @@ function derive(){
     let g = D.saleById[s.id];
     s.ship = Number(s.ship) || 0;
     if (!g) { g = D.saleById[s.id] = { id: s.id, when: s.when, place: s.place, pay: s.pay, status: s.status, buyer: s.buyer, note: s.note, by: s.by, paidOn: s.paidOn, lines: [], total: s.ship,
-      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship }; D.sales.push(g); }
+      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship }; D.sales.push(g); }
     g.lines.push(s); g.total += s.amount;
   });
   D.sales.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : (b.id.slice(1) - a.id.slice(1)));
@@ -1029,7 +1029,7 @@ function saleModal(placeId, opts){
       if (!ls.length) throw new Error(lines.some(l => l.b) ? 'Please choose how many copies.' : 'Please choose a book.');
       const status = (form.querySelector('[name=status]:checked') || {}).value;
       const pay = (form.querySelector('[name=pay]:checked') || {}).value;
-      const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), ship: val(form, 'ship') };
+      const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billPhone: val(form, 'billPhone'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), ship: val(form, 'ship') };
       const j = await call('sell', Object.assign({ id: old ? old.id : '', place: placeId, lines: ls, pay, status, buyer: val(form, 'buyer'), note: val(form, 'note') }, inv));
       const sale = D.saleById[j.id];
       if (!old && sale && sale.inv && INVOICES) { toast('Sale recorded · ' + sale.inv + ' · ' + rs(sale.total), false, { label: '📄 Invoice', act: 'invoice', id: sale.id }); return ''; }
@@ -1083,13 +1083,14 @@ function donationModal(placeId, old){
    below go on the sale; the PDF is made on the device (vendor/html2pdf), so it costs the
    server nothing. Its QR code opens the server's check page (/verify). */
 function invoiceFields(old){
-  const v = k => esc(old && old[k] ? old[k] : ''), open = old && (old.billAddr || old.billGst || old.billContact || old.billEmail || old.disc || old.ship);
+  const v = k => esc(old && old[k] ? old[k] : ''), open = old && (old.billAddr || old.billGst || old.billContact || old.billPhone || old.billEmail || old.disc || old.ship);
   return '<details class="invd"' + (open ? ' open' : '') + '><summary>Invoice details <small style="font-weight:400;color:var(--muted)">(optional)</small></summary>' +
     '<div class="sm" style="color:var(--muted);margin-bottom:6px">The buyer’s name above is who the invoice is billed to.</div>' +
     '<label class="f"><span>Address</span><input class="in" name="billAddr" maxlength="200" value="' + v('billAddr') + '"></label>' +
     '<div class="two"><label class="f"><span>GST no.</span><input class="in" name="billGst" maxlength="20" value="' + v('billGst') + '"></label>' +
-    '<label class="f"><span>Contact person and phone</span><input class="in" name="billContact" maxlength="120" value="' + v('billContact') + '"></label></div>' +
-    '<label class="f"><span>Email</span><input class="in" name="billEmail" type="email" maxlength="80" value="' + v('billEmail') + '"></label>' +
+    '<label class="f"><span>Email</span><input class="in" name="billEmail" type="email" maxlength="80" value="' + v('billEmail') + '"></label></div>' +
+    '<div class="two"><label class="f"><span>Contact person</span><input class="in" name="billContact" maxlength="80" value="' + v('billContact') + '"></label>' +
+    '<label class="f"><span>Phone</span><input class="in" name="billPhone" type="tel" inputmode="tel" maxlength="30" value="' + v('billPhone') + '"></label></div>' +
     '<div class="two"><label class="f"><span>Discount (%)</span><input class="in" name="disc" type="number" inputmode="decimal" min="0" max="100" step="any" value="' + v('disc') + '"></label>' +
     '<label class="f"><span>Courier charges (₹)</span><input class="in" name="ship" type="number" inputmode="decimal" min="0" step="any" value="' + v('ship') + '"></label></div></details>';
 }
@@ -1116,7 +1117,7 @@ function invoiceHtml(sale){
     '<div class="ibox"><div class="ih">Seller:</div><div class="ib">' + (seller.length ? multi(seller) : '<i>Type the seller’s details in Settings › Invoices.</i>') + '</div></div>' +
     '<div class="ibox"><div class="ih">Bill To / Consignee (Address of Delivery):</div><div class="ib two-col"><div>' + (sale.buyer ? '<b>' + esc(sale.buyer) + '</b>' : '') +
       (sale.billAddr ? '<br>' + esc(sale.billAddr) : '') + (sale.billGst ? '<br>GST No: ' + esc(sale.billGst) : '') + '</div>' +
-      '<div><u>Contact Details:</u><br>Contact Person: ' + esc(sale.billContact || '') + '<br>Email: ' + esc(sale.billEmail || '') + '</div></div></div>' +
+      '<div><u>Contact Details:</u><br>Contact Person: ' + esc(sale.billContact || '') + '<br>Phone: ' + esc(sale.billPhone || '') + '<br>Email: ' + esc(sale.billEmail || '') + '</div></div></div>' +
     '<table class="igoods"><thead><tr><th>Sr.<br>No.</th><th>Description of Goods</th><th>Qty.</th><th>Unit</th><th>Unit Rate<br>(INR)</th><th>Total<br>(INR)</th></tr></thead><tbody>' +
       books.map((l, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(invTitle(l.book)) + '</td><td class="c">' + l.qty + '</td><td class="c">Nos.</td><td class="r">' + money(l.price) + '</td><td class="r">' + money(l.qty * l.price) + '</td></tr>').join('') +
       '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>' +
@@ -1126,7 +1127,7 @@ function invoiceHtml(sale){
       '<tr class="g"><td><b>Grand Total (INR)</b></td><td></td><td class="r"><b>' + money(grand) + '</b></td></tr></table></div>' +
     '<div class="irow"><div class="ibox"><div class="ih"><u>Our Bank Details for Payment</u></div><div class="ib">' + bank.map(esc).join('<br>') + '</div></div>' +
       '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig">' + esc(S.me.name) + '</div><div>Signed digitally by ' + esc(S.me.name) + '<br>on ' + dotDate(today) + '</div></div></div>' +
-    '<div class="irow"><div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.buyer || '') + '<br><br>Contact: ' + esc(sale.billContact || '') + '<br><br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
+    '<div class="irow"><div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.buyer || '') + '<br><br>Contact: ' + esc([sale.billContact, sale.billPhone].filter(Boolean).join(', ')) + '<br><br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
       '<div class="ibox isign"><div style="flex:1"></div>Receiver’s Signature</div></div>' +
     '<p class="ifoot">This is a computer-generated invoice. Scan the QR code to check that it is genuine.</p>';
 }

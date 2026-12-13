@@ -28,7 +28,7 @@ export var TABS = {
                   // Invoice (kept on a sale's first row only): its number per region, the code its QR shows,
                   // who it is billed to, the discount (%) and any courier charge (₹, on top of the books).
                   ['inv','Invoice'],['invReg','Invoice region'],['invN','Invoice no.'],['vk','Check code'],
-                  ['billAddr','Bill-to address'],['billGst','Bill-to GST'],['billContact','Bill-to contact'],['billEmail','Bill-to email'],
+                  ['billAddr','Bill-to address'],['billGst','Bill-to GST'],['billContact','Bill-to contact person'],['billPhone','Bill-to phone'],['billEmail','Bill-to email'],
                   ['disc','Discount %'],['ship','Courier (₹)']],
   'Expenses':    [['id','Expense ID'],['date','Date'],['place','Place ID'],['placeName','Place'],['cat','Category'],['desc','Description'],
                   ['amount','Amount (₹)'],['paidBy','Paid by'],['note','Note'],['by','Recorded by'],['when','Recorded'],['deleted','Deleted']],
@@ -353,7 +353,7 @@ var ACTIONS = {
       rows_('Sales').forEach(function (s) { if (s.invReg === reg.id && Number(s.invN) > n) n = Number(s.invN); });
       inv = { inv: reg.name + ' ' + (n + 1), invReg: reg.id, invN: n + 1, vk: uuid_().replace(/-/g, '').slice(0, 12) };
     }
-    var bill = { billAddr: clip_(r.billAddr, 200), billGst: clip_(r.billGst, 20), billContact: clip_(r.billContact, 120), billEmail: clip_(r.billEmail, 80),
+    var bill = { billAddr: clip_(r.billAddr, 200), billGst: clip_(r.billGst, 20), billContact: clip_(r.billContact, 80), billPhone: clip_(r.billPhone, 30), billEmail: clip_(r.billEmail, 80),
       disc: disc || '', ship: ship || '' };
     // An edit rewrites the sale's rows in place (bottom up so row numbers stay right).
     old.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
@@ -426,7 +426,7 @@ var BOOK_FIELDS = ['title', 'lang', 'price', 'active'];
 var PLACE_FIELDS = { Regions: ['name', 'closed'], Events: ['name', 'region', 'start', 'end', 'closed'] };
 var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy', 'note'];
 var PAID_FIELDS = ['status', 'pay', 'paidOn'];
-var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billEmail', 'disc', 'ship'];
+var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship'];
 var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS);
 var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense', invSeller: 'invoice seller details', invBank: 'invoice bank details' };
 

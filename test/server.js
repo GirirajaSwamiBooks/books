@@ -275,7 +275,7 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   A('moveStock', { kind: 'add', to: RM, items: [{ book: B1, qty: 5 }] });
   const plain = changes(); A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 100 }], pay: 'Cash', status: 'paid' }); const plainW = changes() - plain;
   let v1 = A('sell', { place: RV, lines: [{ book: B1, qty: 2, price: 1000 }, { book: B2, qty: 3, price: 500 }], pay: 'UPI', status: 'paid',
-    buyer: 'ISKCON Pune', billAddr: 'Kondhwa, Pune', billGst: '27AAATI0017P5ZJ', billContact: 'Krishnakatha Das 096', billEmail: 'g@x.in', disc: 25, ship: 40 });
+    buyer: 'ISKCON Pune', billAddr: 'Kondhwa, Pune', billGst: '27AAATI0017P5ZJ', billContact: 'Krishnakatha Das', billPhone: '096', billEmail: 'g@x.in', disc: 25, ship: 40 });
   ok('invoices are numbered per region', v1.inv === 'Vrindavan 2', v1.inv);
   const w0 = changes(); const ev = A('sell', { place: EV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid' }); const evW = changes() - w0;
   ok('a sale at an event counts in its region', ev.inv === 'Vrindavan 3', ev.inv);
@@ -283,7 +283,7 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('another region has its own numbers', A('sell', { place: RM, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid' }).inv === 'Mumbai 1');
   ok('a donation alone gets no invoice number', A('sell', { place: RM, lines: [{ book: 'DONATION', qty: 0, price: 51 }], pay: 'Cash', status: 'paid' }).inv === '');
   let st = A('state').state, rows = st.sales.filter(s => s.id === v1.id);
-  ok('discount comes off each book; invoice details on the first row only', rows[0].amount === 1500 && rows[1].amount === 1125 && rows[0].billGst === '27AAATI0017P5ZJ' && rows[0].ship === 40 && rows[1].billGst === '' && rows[1].inv === '', JSON.stringify(rows));
+  ok('discount comes off each book; invoice details on the first row only', rows[0].amount === 1500 && rows[1].amount === 1125 && rows[0].billGst === '27AAATI0017P5ZJ' && rows[0].billPhone === '096' && rows[0].ship === 40 && rows[1].billGst === '' && rows[1].inv === '', JSON.stringify(rows));
   ok('refused: a discount over 100%', !A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 100 }], pay: 'Cash', disc: 120 }).ok);
   let e = A('sell', { id: v1.id, place: RV, lines: [{ book: B1, qty: 1, price: 1000 }], pay: 'UPI', status: 'paid', buyer: 'ISKCON Pune', disc: 10 });
   ok('an edited sale keeps its invoice number', e.inv === 'Vrindavan 2' && e.state.sales.find(s => s.id === v1.id).amount === 900);

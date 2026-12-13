@@ -131,7 +131,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     // invoice details (folded until opened)
     ok('invoice details start folded', await pg.evaluate(() => !document.querySelector('.modal details.invd').open));
     await pg.tap('.modal details.invd summary'); await pg.fill('.modal [name=billAddr]', 'ISKCON Gifts, Kondhwa Budruk, Pune 411048'); await pg.fill('.modal [name=billGst]', '27AAATI0017P5ZJ');
-    await pg.fill('.modal [name=billContact]', 'Krishnakatha Das (09689880781)'); await pg.fill('.modal [name=disc]', '25'); await pg.fill('.modal [name=ship]', '40');
+    await pg.fill('.modal [name=billContact]', 'Krishnakatha Das'); await pg.fill('.modal [name=billPhone]', '09689880781'); await pg.fill('.modal [name=disc]', '25'); await pg.fill('.modal [name=ship]', '40');
     ok('the sale total takes off the discount and adds the courier', await pg.evaluate(() => { const want = Math.round((D.books.B2.price * 1 + D.books.B3.price * 3) * 75) / 100 + 40; return document.querySelector('#saleTotal').textContent.replace(/[^\d.]/g, '') == want; }));
     ok('390px: sale window with invoice details fits', await fits(pg));
     await shot(pg, 'p-sale-invoice-details');
@@ -267,7 +267,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       const w = document.createElement('div'); w.id = 'invShow'; w.style.cssText = 'position:absolute;left:0;top:0;z-index:999;background:#999;padding:10px'; w.innerHTML = '<div class="inv">' + invoiceHtml(s) + '</div>'; document.body.appendChild(w);
       await document.fonts.load('40px "Invoice Sign"'); });
     await wait(300);
-    ok('the invoice shows "Date of sale" and "Signed digitally by"', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; return /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Gita/.test(t) && /South India 2/.test(t); }));
+    ok('the invoice shows "Date of sale", "Signed digitally by" and the phone on its own line', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; return /Phone: 09689880781/.test(t) && /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Gita/.test(t) && /South India 2/.test(t); }));
     ok('the signature uses the handwriting font', await pg.evaluate(() => document.fonts.check('38px "Invoice Sign"')));
     ok('the invoice fits on one A4 page', await pg.evaluate(() => document.querySelector('#invShow .inv').scrollHeight <= 1123 && document.querySelector('#invShow .inv').scrollWidth <= 794));
     await (await pg.$('#invShow .inv')).screenshot({ path: path.join(OUT, 'invoice.png') });
