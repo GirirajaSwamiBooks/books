@@ -240,7 +240,7 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   const ls = A('state').state;
   ok('practice has the same books, places, stock, sales and expenses', JSON.stringify([ps.books, ps.regions, ps.events, ps.moves, ps.sales, ps.expenses, ps.people]) === JSON.stringify([ls.books, ls.regions, ls.events, ls.moves, ls.sales, ls.expenses, ls.people]));
   ok('practice says when it was copied', ps.practice && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(ps.practice.copiedAt) && !ls.practice);
-  ok('practice shows no spreadsheet link', ps.sheetUrl === '');
+  ok('practice\u2019s menu has the live spreadsheet link', ps.sheetUrl === ls.sheetUrl && /^https:\/\/docs\.google\.com\//.test(ps.sheetUrl));
   ok('practice has the same Activity Log', (await P('log', {}, ptok)).log.length === A('log').log.length);
   ok('practice version is past the live one', ps.ver > liveVer);
   pr = await P('saveBook', { book: { title: 'Practice Only Book', lang: 'English', price: 10 } }, ptok);
@@ -257,7 +257,7 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('Start over brings a fresh copy of the live app', pr.ok && !pr.state.books.some(b => b.title === 'Practice Only Book') && pr.state.books.some(b => b.title === 'Live Book'));
   {
     const recs = st => JSON.stringify(st.dump().rec.map(r => [r.n, r.tab, r.data]).sort((x, y) => x[0] - y[0]));
-    const props = st => JSON.stringify(st.dump().prop.filter(p => !/^(S:|ver$|linkCode$|sheetUrl$|sheetSeen$|practiceCopiedAt$)/.test(p.k)).map(p => [p.k, p.v]).sort());
+    const props = st => JSON.stringify(st.dump().prop.filter(p => !/^(S:|ver$|linkCode$|sheetSeen$|practiceCopiedAt$)/.test(p.k)).map(p => [p.k, p.v]).sort());
     ok('Update to reflect live app: every live record is in practice, exactly', recs(db.store) === recs(db.practiceStore));
     ok('…and every live setting', props(db.store) === props(db.practiceStore));
   }

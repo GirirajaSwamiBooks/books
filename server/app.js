@@ -720,7 +720,7 @@ function state_(me) {
   var strip = function (list, keys) { return list.map(function (x) { var o = {}; keys.forEach(function (k) { o[k] = x[k]; }); return o; }); };
   return {
     ver: ver_(),
-    sheetUrl: PRACTICE_ ? '' : (DB.getProp('sheetUrl') || ''),
+    sheetUrl: DB.getProp('sheetUrl') || '',              // practice shows the live spreadsheet's link too (copied, read only)
     practice: PRACTICE_ ? { copiedAt: DB.getProp('practiceCopiedAt') || '' } : null,
     me: { name: me.name, login: me.login },
     settings: settings_(),
@@ -943,7 +943,7 @@ function cleanDate_(s) { s = String(s || '').trim(); return /^\d{4}-\d{2}-\d{2}$
    its own sign-ins, and its version moves past both so every device refetches.
    Only what differs is written (Cloudflare counts every row written): records and
    settings practice already has unchanged are left alone. */
-var NOT_COPIED_ = /^(S:|linkCode$|sheetUrl$|sheetSeen$|practiceCopiedAt$)/;
+var NOT_COPIED_ = /^(S:|linkCode$|sheetSeen$|practiceCopiedAt$)/;   // the spreadsheet's link comes across, for the menu
 export function practiceLoad(db, dump) {
   return (db.tx || function (f) { return f(); })(function () {
     var oldVer = Number(db.getProp('ver') || 0), liveVer = 0;
