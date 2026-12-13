@@ -17,6 +17,9 @@ window.APP_CONFIG = {
   RIGHT_PICTURE: 'Giriraja_Swami.jpeg',
 
   // How often (in seconds) each device checks for other people's changes.
-  REFRESH_SECONDS: 20
+  REFRESH_SECONDS: 20,
+
+  // Invoices on the live app (false = in the practice space only; see INVOICES_LIVE in server/app.js).
+  INVOICES: true
 
 };

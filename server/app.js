@@ -46,10 +46,9 @@ var DEFAULT_SETTINGS = {
 /* Invoice settings: shown with their defaults but only stored once someone saves them
    (so they cost no writes until then). */
 var INVOICE_SETTINGS = { invSeller: '', invBank: '', invSigner: '' };
-/* Invoices are on in the practice space only, until Gita says they can go live:
-   then set INVOICES_LIVE to true (and INVOICES in public/config.js). The tests turn
-   them on in the live records with the setting invoicesLive. */
-var INVOICES_LIVE = false;
+/* Invoices: on in the live app since 13 Dec 2026 (INVOICES_LIVE, with INVOICES in
+   public/config.js). Setting both to false would show them in the practice space only. */
+var INVOICES_LIVE = true;
 function invoicesOn_() { return PRACTICE_ || INVOICES_LIVE || DB.getProp('invoicesLive') === '1'; }
 
 /* ---------------- request router ---------------- */
