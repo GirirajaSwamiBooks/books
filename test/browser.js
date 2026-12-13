@@ -256,6 +256,15 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('app name changes the header', await pg.evaluate(() => document.querySelector('#hTitle').textContent === 'Krishna Book Seva'));
     await wait(300);
     ok('Settings shows the Google link code', await pg.evaluate(() => /Link code/.test(document.body.textContent) && !!SHEET && SHEET.linkCode.length === 24));
+    ok('Settings shows the spreadsheet set-up only as a closed dropdown', await pg.evaluate(() => { const d = document.querySelector('details.sheetadv'); return !!d && !d.open && d.querySelector('summary').textContent === 'Spreadsheet Setup Settings (Advanced)' && /Link code/.test(d.textContent) && /App address/.test(d.textContent) && !/Google Spreadsheet/.test(document.querySelector('main, body').textContent.replace(/Settings › Google Spreadsheet/g, '')); }));
+    await pg.evaluate(() => { SHEET = Object.assign({}, SHEET, { sheetUrl: 'https://docs.google.com/spreadsheets/d/abc', sheetSeen: '2026-12-13 12:20' }); render(); }); await wait(200);
+    ok('…and no spreadsheet link in Settings', await pg.evaluate(() => !document.querySelector('.pb a[href*="docs.google.com"]')));
+    { const card = await pg.$('details.sheetadv >> xpath=../..'); await card.screenshot({ path: path.join(OUT, 'sheet-closed.png') });
+      await pg.click('details.sheetadv > summary'); await wait(150); await card.screenshot({ path: path.join(OUT, 'sheet-open.png') });
+      for (const w of [390, 1280]) { await pg.setViewportSize({ width: w, height: 900 }); await wait(150);
+        ok('spreadsheet dropdown fits at ' + w + 'px', await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await card.screenshot({ path: path.join(OUT, 'sheet-' + w + '.png') }); }
+      await pg.click('details.sheetadv > summary'); }
     await pg.fill('[name=invSeller]', 'SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST\nHouse #160, Raman Reti Bageecha,\nParikrama Marg, Raman Reti,\nVrindavan - 281121, Uttar Pradesh, India.\nContact: Radhapadadhuli Dasi\nEmail: trust@example.org');
     await pg.fill('[name=invBank]', 'Account Name: SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST\nBank of India Current A/C: 0000\nIFSC Code: BKID0000000\nPAN: AAAAA0000A');
     await pg.fill('[name=invSigner]', 'Radhapadadhuli Dasi'); await pg.click('text=Save for me only'); await wait(300);

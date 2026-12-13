@@ -854,8 +854,9 @@ function pgSettings(){
   else g = '<p style="margin-top:0">A Google spreadsheet can keep a copy of every record, updated every minute. To connect one, paste these two lines into its script (see the setup guide):</p>' +
     '<label class="f"><span>App address (the Cloudflare server)</span><input class="in" readonly value="' + esc(API.replace(/\/api\/?$/, '')) + '" onclick="this.select()"></label>' +
     '<label class="f"><span>Link code</span><input class="in" readonly value="' + esc(SHEET.linkCode) + '" onclick="this.select()"></label>' +
-    (SHEET.sheetUrl ? '<p>✅ Connected' + (SHEET.sheetSeen ? ' · last checked ' + fmtWhen(SHEET.sheetSeen) : '') + ' · <a href="' + esc(SHEET.sheetUrl) + '" target="_blank" rel="noopener">Open the spreadsheet</a></p>' : '<p style="color:var(--muted)">Not connected yet.</p>') +
+    (SHEET.sheetUrl ? '<p>✅ Connected' + (SHEET.sheetSeen ? ' · last checked ' + fmtWhen(SHEET.sheetSeen) : '') + '</p>' : '<p style="color:var(--muted)">Not connected yet.</p>') +
     '<button class="btn sm" data-act="newLinkCode">Make a new link code</button> <span style="color:var(--muted);font-size:13px">(the old code stops working)</span>';
+  if (!PRACTICE) g = '<details class="invd sheetadv"><summary>Spreadsheet Setup Settings (Advanced)</summary>' + g + '</details>';
   const d = invDetails();
   const inv = '<form id="invForm"><p style="margin-top:0">Printed on your invoices. The first line of each box is printed in bold.</p>' +
     '<p class="invwho">' + (d.own ? 'You are using <b>your own</b> invoice details. <button type="button" class="btn sm" data-act="invUseAll">Use everyone\u2019s instead</button>' : 'You are using <b>everyone\u2019s</b> invoice details.') + '</p>' +
@@ -863,7 +864,7 @@ function pgSettings(){
     '<label class="f"><span>Bank details for payment</span><textarea class="in" name="invBank" rows="7" placeholder="Account Name: …&#10;Bank: …&#10;IFSC Code: …&#10;PAN: …">' + esc(d.invBank) + '</textarea></label></div>' +
     '<label class="f"><span>Signed digitally by <small style="text-transform:none;letter-spacing:0">(leave empty to use the name of whoever makes the invoice)</small></span><input class="in" name="invSigner" maxlength="80" value="' + esc(d.invSigner || '') + '"></label>' +
     '<div class="btns"><button class="btn gold" type="submit">Save for me only</button><button type="button" class="btn" data-act="invForAll">Save for everyone</button></div></form>';
-  return crumbs(null) + '<div class="grid">' + panel('Settings', body, { full: true }) + (INVOICES ? panel('Invoices', inv, { full: true }) : '') + panel('Google Spreadsheet', g, { full: true }) + '</div>';
+  return crumbs(null) + '<div class="grid">' + panel('Settings', body, { full: true }) + (INVOICES ? panel('Invoices', inv, { full: true }) : '') + '<section class="panel full"><div class="pb">' + g + '</div></section>' + '</div>';
 }
 
 /* ---------- pop-up windows ---------- */
