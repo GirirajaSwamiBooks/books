@@ -255,6 +255,12 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   const written = db.practiceChanges() - before;
   ok('Start over writes only what differs', written <= 8, written + ' rows');
   ok('Start over brings a fresh copy of the live app', pr.ok && !pr.state.books.some(b => b.title === 'Practice Only Book') && pr.state.books.some(b => b.title === 'Live Book'));
+  {
+    const recs = st => JSON.stringify(st.dump().rec.map(r => [r.n, r.tab, r.data]).sort((x, y) => x[0] - y[0]));
+    const props = st => JSON.stringify(st.dump().prop.filter(p => !/^(S:|ver$|linkCode$|sheetUrl$|sheetSeen$|practiceCopiedAt$)/.test(p.k)).map(p => [p.k, p.v]).sort());
+    ok('Update to reflect live app: every live record is in practice, exactly', recs(db.store) === recs(db.practiceStore));
+    ok('…and every live setting', props(db.store) === props(db.practiceStore));
+  }
   ok('Start over keeps practice signed in', (await P('state', {}, ptok)).ok);
   const b2 = db.practiceChanges(); await P('practiceReset', {}, ptok);
   ok('Start over with nothing changed writes just the version and the time', db.practiceChanges() - b2 === 2, (db.practiceChanges() - b2) + ' rows');

@@ -553,8 +553,8 @@ function practiceBar(){
   if (!PRACTICE) return;
   const when = S.practice && S.practice.copiedAt;
   bar.innerHTML = '<b>🧪 Practice space</b> — a copy of the real app to try things in, together. Nothing done here touches the real records or the spreadsheet.' +
-    (when ? ' <span class="pb-when">Copied from the live app ' + fmtWhen(when) + ' (IST).</span>' : '') +
-    ' <span class="pb-btns"><button type="button" class="btn sm" data-act="practiceReset">Start over from the live app</button>' +
+    (when ? ' <span class="pb-when">Last updated from the live app ' + fmtWhen(when) + ' (IST).</span>' : '') +
+    ' <span class="pb-btns"><button type="button" class="btn sm" data-act="practiceReset">Update to reflect live app</button>' +
     '<a class="btn sm" href="' + esc(practiceHref(false)) + '">Leave practice</a></span>';
 }
 (function(){
@@ -1293,8 +1293,8 @@ document.addEventListener('click', async e => {
         return toast(p.closed ? 'Reopened' : 'Closed');
       }
       case 'practiceReset': {
-        if (!await sure('Start the practice space over?', 'Everything everyone has done in practice is replaced by a fresh copy of the live app. The live app isn\u2019t changed.', 'Start over')) return;
-        await call('practiceReset'); return toast('Practice space started over from the live app');
+        if (!await sure('Update practice to reflect the live app?', 'Practice becomes an exact copy of the live app as it is now: every book, stock change, sale, expense, invoice, person, setting and Activity Log entry. Everything done only in practice is replaced. The live app isn\u2019t changed.', 'Update')) return;
+        await call('practiceReset'); return toast('Practice now reflects the live app');
       }
       case 'deletePlace': {
         const p = D.places[id];

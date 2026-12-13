@@ -303,7 +303,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       ok(w + 'px: practice opens with a copy of the live records', await pg.evaluate(n => S.books.length === n && S.practice && !!S.practice.copiedAt, liveBooks));
       ok(w + 'px: practice has its own background colour', await pg.evaluate(bg => getComputedStyle(document.body).backgroundColor !== bg && getComputedStyle(document.body).backgroundColor === 'rgb(255, 243, 196)', liveBg));
       ok(w + 'px: the striped banner says when it was copied, with Start over and Leave practice', await pg.evaluate(() => { const b = document.querySelector('#practiceBar');
-        return !b.hidden && /Copied from the live app/.test(b.textContent) && !!b.querySelector('[data-act=practiceReset]') && /Leave practice/.test(b.textContent); }));
+        return !b.hidden && /Last updated from the live app/.test(b.textContent) && !!b.querySelector('[data-act=practiceReset]') && /Leave practice/.test(b.textContent); }));
       ok(w + 'px: the tab title and icon say Practice', await pg.evaluate(() => document.title.startsWith('🧪 Practice') && /favicon-practice/.test(document.querySelector('link[rel=icon]').href)));
       ok(w + 'px: practice and the live app share one sign-in', await pg.evaluate(() => !!localStorage.getItem('bs_token')));
       ok(w + 'px: the menu offers Leave Practice Space', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'); return /Leave Practice Space/.test(a.textContent) && !/practice/.test(a.getAttribute('href')); }));
@@ -319,7 +319,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
         ok('390px: practice settings fit', await fits(pg));
         await shot(pg, 'p-practice-settings');
         await pg.click('#practiceBar [data-act=practiceReset]'); await wait(200);
-        ok('Start over asks first', await pg.isVisible('.modal >> text=Start the practice space over?'));
+        ok('Start over asks first', await pg.isVisible('.modal >> text=Update practice to reflect the live app?'));
         await pg.click('.modal .ok'); await wait(900);
         ok('Start over brings back the live records', await pg.evaluate(() => !S.regions.some(r => r.name === 'Practice Region')));
       }
