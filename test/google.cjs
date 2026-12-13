@@ -9,7 +9,7 @@ const vm = require('vm'), fs = require('fs'), path = require('path');
   const sheets = new Map(), props = {}; let fetches = 0;
   const Sheet = name => { const s = { name, grid: [], maxR: 1000, maxC: 26, clearContents() { s.grid = []; }, getMaxColumns: () => s.maxC, getMaxRows: () => s.maxR,
     insertColumnsAfter(a, n) { s.maxC += n; }, insertRowsAfter(a, n) { s.maxR += n; }, setFrozenRows() {},
-    getRange: (r, c, nr, nc) => ({ setValues(v) { if (nc > s.maxC || nr > s.maxR) throw new Error('too big'); s.grid = v; return this; }, setFontWeight() { return this; }, setBackground() { return this; } }) }; return s; };
+    getRange: (r, c, nr, nc) => ({ setValues(v) { if (nc > s.maxC || nr > s.maxR) throw new Error('too big'); s.grid = v; return this; }, setFontWeight() { return this; }, setBackground() { return this; }, setFontColor() { return this; } }) }; return s; };
   const ss = { getUrl: () => 'https://docs.google.com/spreadsheets/d/x', setSpreadsheetTimeZone() {}, getSheetByName: n => sheets.get(n) || null,
     insertSheet: n => { const s = Sheet(n); sheets.set(n, s); return s; }, getSheets: () => [...sheets.values()], deleteSheet: s => sheets.delete(s.name) };
   ss.insertSheet('Sheet1');
@@ -24,6 +24,7 @@ const vm = require('vm'), fs = require('fs'), path = require('path');
   ctx.start();
   t.push(['start draws every tab and removes Sheet1', sheets.size === 9 && !sheets.has('Sheet1')]);
   t.push(['a title starting with = stays text', JSON.stringify(sheets.get('Books').grid).includes("'=Odd title")]);
+  t.push(['every tab starts with the read-only message, headings underneath', [...sheets.values()].every(s => /^This is a read-only spreadsheet\./.test(s.grid[0][0]) && s.grid[0].length === s.grid[1].length) && sheets.get('Books').grid[1][0] === 'Title']);
   const before = fetches; ctx.update();
   t.push(['nothing changed: nothing redrawn', fetches === before + 1 && props.ver]);
   t.push(['the app learns the spreadsheet', ask({ action: 'state', token: tok }).state.sheetUrl === 'https://docs.google.com/spreadsheets/d/x']);

@@ -58,6 +58,8 @@ function update() {
   }
 }
 
+var NOTE = 'This is a read-only spreadsheet. The app overwrites this data once per minute. If you would like to work with the data, please make a copy. Understand that any changes you make in your copy will not reflect in the live app.';
+
 function draw_(ss, name, rows, position) {
   var sh = ss.getSheetByName(name) || ss.insertSheet(name, position);
   sh.clearContents();
@@ -67,9 +69,13 @@ function draw_(ss, name, rows, position) {
     while (out.length < width) out.push('');
     return out;
   });
+  // Row 1: the read-only message. Row 2: the headings. Then the records.
+  var top = [NOTE]; while (top.length < width) top.push('');
+  grid.unshift(top);
   if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
   if (sh.getMaxRows() < grid.length + 1) sh.insertRowsAfter(sh.getMaxRows(), grid.length + 1 - sh.getMaxRows());
   sh.getRange(1, 1, grid.length, width).setValues(grid);
-  sh.getRange(1, 1, 1, width).setFontWeight('bold').setBackground('#f6e7cc');
-  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, width).setFontWeight('bold').setBackground(null).setFontColor('#b00020');
+  sh.getRange(2, 1, 1, width).setFontWeight('bold').setBackground('#f6e7cc').setFontColor(null);
+  sh.setFrozenRows(2);
 }
