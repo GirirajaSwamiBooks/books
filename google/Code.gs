@@ -75,8 +75,14 @@ function draw_(ss, name, rows, position) {
   if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
   if (sh.getMaxRows() < grid.length + 1) sh.insertRowsAfter(sh.getMaxRows(), grid.length + 1 - sh.getMaxRows());
   sh.getRange(1, 1, grid.length, width).setValues(grid);
+  sh.getRange(1, 1, 1, sh.getMaxColumns()).breakApart();
   sh.getRange(1, 1, 2, sh.getMaxColumns()).clearFormat();
-  sh.getRange(1, 1).setFontWeight('bold').setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW);
+  // The message spans exactly the columns with data, breaking onto more lines when it needs to.
+  var px = 0;
+  for (var c = 1; c <= width; c++) px += sh.getColumnWidth(c);
+  var lines = Math.max(1, Math.ceil(NOTE.length * 7.5 / Math.max(px - 8, 50)));
+  sh.getRange(1, 1, 1, width).merge().setFontWeight('bold').setWrap(true).setVerticalAlignment('middle');
+  sh.setRowHeightsForced(1, 1, lines * 17 + 8);
   sh.getRange(2, 1, 1, width).setFontWeight('bold').setBackground('#f6e7cc');
   sh.setFrozenRows(2);
 }
