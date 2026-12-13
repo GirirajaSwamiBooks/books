@@ -282,7 +282,8 @@ textarea.in{min-height:90px;resize:vertical}
 .inv .itot{border-top:0;padding:8px 0 10px}.inv .itot table{width:100%}.inv .itot td{padding:2px 5px}
 .inv .itot td:first-child{padding-left:300px}.inv .itot td:nth-child(2){width:90px}.inv .itot td:last-child{width:120px}
 .inv .itot .isub{border-top:1px solid #000;display:inline-block;width:100%}
-.inv .itot tr.g td{padding-top:12px}.inv .itot tr.g td:last-child{border-top:1px solid #000}
+.inv .itot tr.g td{padding-top:12px}
+.inv .itot tr.ipay td{padding-top:10px;text-align:right}.inv .itot tr.ipay.due td{color:#b00020}.inv .itot tr.g td:last-child{border-top:1px solid #000}
 .inv .irow{display:flex}.inv .irow>.ibox:first-child{flex:1;border-right:0}
 .inv .isign{width:260px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:4px 6px;min-height:110px}
 .inv .sig{font:38px/1.1 "Invoice Sign",cursive;color:#1b3a8a;margin:4px 0}
@@ -699,7 +700,7 @@ function saleRow(s, ids, pendOnly){
     '<div class="sm">' + fmtWhen(s.when) + where + ' · ' + esc(s.pay) + (s.status === 'pending' ? ' · <span class="tag pend">to come' + (s.buyer ? ' from ' + esc(s.buyer) : '') + '</span>' : (s.buyer ? ' · ' + esc(s.buyer) : '')) + (s.note ? ' · ' + esc(s.note) : '') + ' · by ' + esc(s.by) + '</div></div>' +
     '<div class="amt">' + rs(s.total) + '</div><div class="btns">' +
     (s.status === 'pending' ? '<button class="btn gold sm" data-act="markPaid" data-id="' + s.id + '">Mark paid</button>' : '') +
-    (INVOICES && s.inv ? '<button class="btn sm" data-act="invoice" data-id="' + s.id + '" title="Download invoice ' + esc(s.inv) + ' (PDF)">📄 Invoice</button>' : '') +
+    (INVOICES && (s.inv || s.lines.some(l => l.book !== 'DONATION')) ? '<button class="btn sm" data-act="invoice" data-id="' + s.id + '" title="Download the invoice (PDF)">📄 Invoice</button>' : '') +
     (pendOnly ? '' : '<button class="btn sm" data-act="editSale" data-id="' + s.id + '">Edit</button><button class="btn red sm" data-act="deleteSale" data-id="' + s.id + '">Delete</button>') + '</div></div>';
 }
 function expenseRows(xs, showPlace){
@@ -1137,7 +1138,12 @@ function invoiceHtml(sale){
     '<div class="ibox itot"><table>' + row('Total Basic (INR)', '', money(basic)) +
       (sale.disc || basic !== net ? row('Subtract: Discount', (sale.disc ? sale.disc + ' %' : '') + ' &nbsp; −', money(basic - net)) + row('', '', '<span class="isub">' + money(net) + '</span>') : '') +
       row('Add: Freight / Courier Charges (INR)', '+', money(sale.ship)) +
-      '<tr class="g"><td><b>Grand Total (INR)</b></td><td></td><td class="r"><b>' + money(grand) + '</b></td></tr></table></div>' +
+      '<tr class="g"><td><b>Grand Total (INR)</b></td><td></td><td class="r"><b>' + money(grand) + '</b></td></tr>' +
+      // Payment: paid (how, when) or still to be paid
+      (sale.status === 'pending'
+        ? '<tr class="ipay due"><td colspan="3"><b>PAYMENT PENDING:</b> ₹' + money(grand) + ' still to be paid' + (sale.pay ? ' (by ' + esc(sale.pay) + ')' : '') + '</td></tr>'
+        : '<tr class="ipay"><td colspan="3"><b>Paid</b>' + (sale.pay ? ' by ' + esc(sale.pay) : '') + (sale.paidOn ? ' on ' + dotDate(sale.paidOn) : '') + '</td></tr>') +
+      '</table></div>' +
     '<div class="irow"><div class="ibox"><div class="ih"><u>Our Bank Details for Payment</u></div><div class="ib">' + bank.map(esc).join('<br>') + '</div></div>' +
       '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(today) + '</div></div></div>' +
     '<div class="irow"><div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.billContact || sale.buyer || '') + '<br><br>Contact: ' + esc(sale.billPhone || '') + '<br><br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
@@ -1305,7 +1311,11 @@ document.addEventListener('click', async e => {
       case 'multiSale': return saleModal(id, {});
       case 'donation': if (D.places[id].closed) return toast(D.places[id].name + ' is closed.', true); return donationModal(id);
       case 'editSale': { const s = D.saleById[id]; return s.lines.length === 1 && s.lines[0].book === 'DONATION' ? donationModal(s.place, s) : saleModal(s.place, { sale: s }); }
-      case 'invoice': return await invoicePdf(D.saleById[id]);
+      case 'invoice': {
+        // A sale from before invoices gets its number the first time (one row written).
+        if (!D.saleById[id].inv) await call('numberSale', { id });
+        return await invoicePdf(D.saleById[id]);
+      }
       case 'invForAll': {
         if (!await sure('Change the invoice details for everyone?', 'Everyone who hasn\u2019t saved their own invoice details will see these on their invoices from now on. ' +
           'People who saved their own keep theirs. You will use these too.', 'Change for everyone')) return;

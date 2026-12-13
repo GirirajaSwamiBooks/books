@@ -364,9 +364,7 @@ var ACTIONS = {
     // so it costs no extra write) and keeps it through edits. Numbers are never reused.
     var inv = pick_(old.length ? old[0] : {}, ['inv', 'invReg', 'invN', 'vk']);
     if (!inv.inv && invoicesOn_() && lines.some(function (l) { return l.book !== 'DONATION'; })) {
-      var reg = regionOf_(place.id), n = 0;
-      rows_('Sales').forEach(function (s) { if (s.invReg === reg.id && Number(s.invN) > n) n = Number(s.invN); });
-      inv = { inv: reg.name + ' ' + (n + 1), invReg: reg.id, invN: n + 1, vk: uuid_().replace(/-/g, '').slice(0, 12) };
+      inv = nextInvoice_(place.id);
     }
     var bill = { billAddr: clip_(r.billAddr, 200), billGst: clip_(r.billGst, 20), billContact: clip_(r.billContact, 80), billPhone: clip_(r.billPhone, 30), billEmail: clip_(r.billEmail, 80),
       disc: disc || '', ship: ship || '' };
@@ -386,6 +384,18 @@ var ACTIONS = {
       id, old.length ? { t: 'sale-edit', id: id, before: old.map(saleSnap_) } : { t: 'sale-add', id: id });
     return { id: id, inv: inv.inv || '' };
   },
+  /* A sale made before invoices: the first time someone asks for its invoice it gets the next
+     number in its region. One row is written (the sale's first row), and nothing at all after that. */
+  numberSale: function (r) {
+    var lines = saleLines_(String(r.id || ''));
+    if (!lines.length) throw new Error('That sale is gone.');
+    if (lines[0].inv) return { noBump: true, inv: lines[0].inv };
+    if (!invoicesOn_()) throw new Error('Invoices are not switched on.');
+    if (!lines.some(function (s) { return s.book !== 'DONATION'; })) throw new Error('A donation has no invoice.');
+    var first = Object.assign(lines[0], nextInvoice_(lines[0].place));
+    put_('Sales', first);
+    return { inv: first.inv };
+  },
   deleteSale: function (r) { deleteSale_(String(r.id || ''), r.me.name); },
   /* The page an invoice's QR code opens (worker.js draws it). Anyone may ask, but only
      with the sale's check code, which is printed on that invoice alone. Writes nothing. */
@@ -395,7 +405,7 @@ var ACTIONS = {
     var books = lines.filter(function (s) { return s.book !== 'DONATION'; });
     var total = num_(books.reduce(function (t, s) { return t + num_(s.amount); }, 0) + num_(first.ship));
     return { ok: true, inv: first.inv, when: first.when, buyer: first.buyer, copies: books.reduce(function (t, s) { return t + num_(s.qty); }, 0),
-      total: total, cancelled: first.deleted === 'yes', seller: String(settings_().invSeller || '').split('\n')[0].trim() };
+      total: total, cancelled: first.deleted === 'yes', pending: first.status === 'pending', seller: String(settings_().invSeller || '').split('\n')[0].trim() };
   },
   markPaid: function (r) {
     var lines = rows_('Sales').filter(function (s) { return s.id === r.id && s.deleted !== 'yes'; });
@@ -820,6 +830,12 @@ function placeMap_() {
 function regionOf_(placeId) {
   var ev = one_('Events', placeId), reg = one_('Regions', ev ? ev.region : placeId);
   return reg || { id: placeId, name: 'Invoice' };
+}
+// The next invoice number in a place's region (counted from the sales, so no counter to write).
+function nextInvoice_(placeId) {
+  var reg = regionOf_(placeId), n = 0;
+  rows_('Sales').forEach(function (s) { if (s.invReg === reg.id && Number(s.invN) > n) n = Number(s.invN); });
+  return { inv: reg.name + ' ' + (n + 1), invReg: reg.id, invN: n + 1, vk: uuid_().replace(/-/g, '').slice(0, 12) };
 }
 function myInvKey_(me) { return 'inv:' + String(me.login || '').toLowerCase(); }
 function bookMap_() { var m = {}; rows_('Books').forEach(function (b) { if (b.deleted !== 'yes') m[b.id] = b; }); return m; }

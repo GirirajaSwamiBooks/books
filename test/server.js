@@ -304,6 +304,13 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   const w2 = changes(); A('state'); ok('invoice settings cost nothing until saved', changes() === w2 && A('state').state.settings.invSeller === '');
   A('saveSettings', { settings: { invSeller: 'SRI GIRIRAJ TRUST\nVrindavan', invBank: 'Bank of India' } });
   ok('invoice settings save', A('state').state.settings.invSeller === 'SRI GIRIRAJ TRUST\nVrindavan');
+  // A sale from before invoices (no number): it gets one the first time its invoice is asked for.
+  const old = A('sell', { place: RV, lines: [{ book: B2, qty: 1, price: 10 }], pay: 'Cash', status: 'paid' });
+  db.exec("UPDATE rec SET data = json_remove(data, '$.inv', '$.invReg', '$.invN', '$.vk') WHERE tab = 'Sales' AND json_extract(data, '$.id') = ?", old.id);
+  const w5 = changes(); let nr = A('numberSale', { id: old.id }); const w5n = changes() - w5;
+  ok('an older sale gets the next number in its region when its invoice is asked for', nr.ok && nr.inv === old.inv && w5n <= 2, nr.inv + ', ' + w5n + ' rows');
+  const w6 = changes(); nr = A('numberSale', { id: old.id });
+  ok('…and keeps it, writing nothing the next time', nr.inv && changes() === w6);
   const w3 = changes(); A('saveMyInvoice', { mine: { invSeller: 'MY OWN TRUST', invBank: 'My bank', invSigner: 'Me' } });
   let st2 = A('state').state;
   ok('my own invoice details: one row, for me only', changes() - w3 <= 4 && JSON.parse(st2.settings['inv:gita@gmail.com']).invSeller === 'MY OWN TRUST' && st2.settings.invSeller === 'SRI GIRIRAJ TRUST\nVrindavan');
@@ -318,6 +325,7 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('the check page names the seller', ask({ action: 'verifyInvoice', id: v1.id, k }).seller === 'SRI GIRIRAJ TRUST');
   const { verifyPage } = await import('../server/verify.js');
   ok('the check page says genuine, cancelled or not genuine', /Genuine invoice/.test(verifyPage({ ok: true, inv: 'X 1', total: 5 })) && /cancelled/.test(verifyPage({ ok: true, cancelled: true })) && /Not a genuine/.test(verifyPage({ ok: false })));
+  ok('the check page shows a payment still to come', /Still to be paid/.test(verifyPage({ ok: true, inv: 'X 1', total: 5, pending: true })) && /Paid/.test(verifyPage({ ok: true, inv: 'X 1', total: 5 })));
   ok('the check page escapes names', !/<script>/.test(verifyPage({ ok: true, buyer: '<script>x</script>' })));
 }
 

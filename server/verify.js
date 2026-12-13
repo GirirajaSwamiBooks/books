@@ -8,7 +8,7 @@ export function verifyPage(r, practice) {
   const head = !r || !r.ok ? ['✗', 'Not a genuine invoice', 'No invoice matches this code. The invoice may have been altered or copied wrongly.', '#c0392b']
     : r.cancelled ? ['✗', 'This invoice was cancelled', 'The sale on this invoice was deleted, so the invoice is no longer valid.', '#c0392b']
     : ['✓', 'Genuine invoice', 'This invoice was issued by ' + escH(r.seller || 'the seller') + ' and matches their records today.', '#2f7d4f'];
-  const rows = r && r.ok ? [['Invoice no.', escH(r.inv)], ['Date of sale', dateH(r.when)], ['Billed to', escH(r.buyer || '—')], ['Copies', escH(r.copies)], ['Grand total', rupees(r.total)]] : [];
+  const rows = r && r.ok ? [['Invoice no.', escH(r.inv)], ['Date of sale', dateH(r.when)], ['Billed to', escH(r.buyer || '—')], ['Copies', escH(r.copies)], ['Grand total', rupees(r.total)], ['Payment', r.pending ? 'Still to be paid' : 'Paid']] : [];
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<meta name="robots" content="noindex"><title>' + head[1] + '</title><style>body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#eef4ef;color:#2d2a26;margin:0;padding:24px 16px}' +
     '.c{max-width:440px;margin:0 auto;background:#fffdf7;border:1px solid #ead9b8;border-radius:14px;padding:22px}' +

@@ -280,11 +280,19 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       const w = document.createElement('div'); w.id = 'invShow'; w.style.cssText = 'position:absolute;left:0;top:0;z-index:999;background:#999;padding:10px'; w.innerHTML = '<div class="inv">' + invoiceHtml(s) + '</div>'; document.body.appendChild(w);
       await document.fonts.load('40px "Invoice Sign"'); });
     await wait(300);
-    ok('the invoice shows "Date of sale", "Signed digitally by" and the phone on its own line', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; return /Phone: 09689880781/.test(t) && /Name: Krishnakatha Das/.test(t) && /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Radhapadadhuli Dasi/.test(t) && /South India 2/.test(t); }));
+    ok('the invoice shows "Date of sale", "Signed digitally by" and the phone on its own line', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; const sl = D.sales.find(x => x.inv); return (sl.status === 'pending' ? /PAYMENT PENDING: ₹[\d,.]+ still to be paid/ : /Paid by \w+ on \d\d\.\d\d\.\d{4}/).test(t) && /Phone: 09689880781/.test(t) && /Name: Krishnakatha Das/.test(t) && /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Radhapadadhuli Dasi/.test(t) && /South India 2/.test(t); }));
     ok('the signature uses the handwriting font', await pg.evaluate(() => document.fonts.check('38px "Invoice Sign"')));
     ok('the invoice fits on one A4 page', await pg.evaluate(() => document.querySelector('#invShow .inv').scrollHeight <= 1123 && document.querySelector('#invShow .inv').scrollWidth <= 794));
     await (await pg.$('#invShow .inv')).screenshot({ path: path.join(OUT, 'invoice.png') });
     await pg.evaluate(() => document.querySelector('#invShow').remove());
+    // A sale from before invoices: its Invoice button gives it a number, then the PDF.
+    if (!process.env.REAL) {
+      g.exec("UPDATE rec SET data = json_remove(data, '$.inv', '$.invReg', '$.invN', '$.vk') WHERE tab = 'Sales' AND json_extract(data, '$.id') = 'S1'");
+      await pg.evaluate(() => call('state', {}, true)); await pg.evaluate(() => location.hash = '#/event/E1'); await wait(400);
+      ok('an older sale (no number yet) still offers its invoice', await pg.evaluate(() => !D.saleById.S1.inv) && await pg.isVisible('.row:has([data-id=S1]) [data-act=invoice]'));
+      const [dl2] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), pg.click('.row:has([data-id=S1]) [data-act=invoice]')]);
+      ok('…and gets the next number in its region when it is made', /^South India \d+\.pdf$/.test(dl2.suggestedFilename()) && await pg.evaluate(() => /^South India \d+$/.test(D.saleById.S1.inv)));
+    }
     // ---- the practice space ----
     ok('the menu has Advanced › Practice Space, opening in a new tab', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'), h = a.previousElementSibling;
       return h.textContent === 'Advanced' && a.offsetParent && /\/practice\/(#|$)/.test(a.getAttribute('href')) && a.target === '_blank'; }));
