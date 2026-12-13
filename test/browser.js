@@ -258,7 +258,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('Settings shows the Google link code', await pg.evaluate(() => /Link code/.test(document.body.textContent) && !!SHEET && SHEET.linkCode.length === 24));
     await pg.fill('[name=invSeller]', 'SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST\nHouse #160, Raman Reti Bageecha,\nParikrama Marg, Raman Reti,\nVrindavan - 281121, Uttar Pradesh, India.\nContact: Radhapadadhuli Dasi\nEmail: trust@example.org');
     await pg.fill('[name=invBank]', 'Account Name: SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST\nBank of India Current A/C: 0000\nIFSC Code: BKID0000000\nPAN: AAAAA0000A');
-    await pg.click('text=Save invoice details'); await wait(300);
+    await pg.fill('[name=invSigner]', 'Radhapadadhuli Dasi'); await pg.click('text=Save invoice details'); await wait(300);
     ok('invoice details save in Settings', await pg.evaluate(() => /^SRI GIRIRAJ/.test(S.settings.invSeller) && /IFSC/.test(S.settings.invBank)));
     await shot(pg, 'c-settings');
     ok('1280px: settings fit', await fits(pg));
@@ -267,7 +267,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       const w = document.createElement('div'); w.id = 'invShow'; w.style.cssText = 'position:absolute;left:0;top:0;z-index:999;background:#999;padding:10px'; w.innerHTML = '<div class="inv">' + invoiceHtml(s) + '</div>'; document.body.appendChild(w);
       await document.fonts.load('40px "Invoice Sign"'); });
     await wait(300);
-    ok('the invoice shows "Date of sale", "Signed digitally by" and the phone on its own line', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; return /Phone: 09689880781/.test(t) && /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Gita/.test(t) && /South India 2/.test(t); }));
+    ok('the invoice shows "Date of sale", "Signed digitally by" and the phone on its own line', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; return /Phone: 09689880781/.test(t) && /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Radhapadadhuli Dasi/.test(t) && /South India 2/.test(t); }));
     ok('the signature uses the handwriting font', await pg.evaluate(() => document.fonts.check('38px "Invoice Sign"')));
     ok('the invoice fits on one A4 page', await pg.evaluate(() => document.querySelector('#invShow .inv').scrollHeight <= 1123 && document.querySelector('#invShow .inv').scrollWidth <= 794));
     await (await pg.$('#invShow .inv')).screenshot({ path: path.join(OUT, 'invoice.png') });

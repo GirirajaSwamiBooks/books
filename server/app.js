@@ -45,7 +45,7 @@ var DEFAULT_SETTINGS = {
 };
 /* Invoice settings: shown with their defaults but only stored once someone saves them
    (so they cost no writes until then). */
-var INVOICE_SETTINGS = { invSeller: '', invBank: '' };
+var INVOICE_SETTINGS = { invSeller: '', invBank: '', invSigner: '' };
 /* Invoices are on in the practice space only, until Gita says they can go live:
    then set INVOICES_LIVE to true (and INVOICES in public/config.js). The tests turn
    them on in the live records with the setting invoicesLive. */
@@ -428,7 +428,7 @@ var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy
 var PAID_FIELDS = ['status', 'pay', 'paidOn'];
 var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship'];
 var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS);
-var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense', invSeller: 'invoice seller details', invBank: 'invoice bank details' };
+var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense', invSeller: 'invoice seller details', invBank: 'invoice bank details', invSigner: 'invoice signature' };
 
 function pick_(row, keys) { var o = {}; keys.forEach(function (k) { o[k] = row[k]; }); return o; }
 function saleSnap_(s) { return pick_(s, SALE_FIELDS); }

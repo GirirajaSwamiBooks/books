@@ -858,6 +858,7 @@ function pgSettings(){
   const inv = '<form id="invForm"><p style="margin-top:0">Printed on every invoice. The first line of each box is printed in bold.</p>' +
     '<div class="two"><label class="f"><span>Seller (name, address, contacts)</span><textarea class="in" name="invSeller" rows="7" placeholder="SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST&#10;House #160, Raman Reti Bageecha, …&#10;Contact: …&#10;Email: …">' + esc(s.invSeller) + '</textarea></label>' +
     '<label class="f"><span>Bank details for payment</span><textarea class="in" name="invBank" rows="7" placeholder="Account Name: …&#10;Bank: …&#10;IFSC Code: …&#10;PAN: …">' + esc(s.invBank) + '</textarea></label></div>' +
+    '<label class="f"><span>Signed digitally by <small style="text-transform:none;letter-spacing:0">(leave empty to use the name of whoever makes the invoice)</small></span><input class="in" name="invSigner" maxlength="80" value="' + esc(s.invSigner || '') + '"></label>' +
     '<button class="btn gold" type="submit">Save invoice details</button></form>';
   return crumbs(null) + '<div class="grid">' + panel('Settings', body, { full: true }) + (INVOICES ? panel('Invoices', inv, { full: true }) : '') + panel('Google Spreadsheet', g, { full: true }) + '</div>';
 }
@@ -1104,6 +1105,7 @@ const dotDate = w => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(w || ''); return 
 function invTitle(id){ const b = D.books[id]; if (!b) return bookName(id); return b.lang && S.books.some(x => x.id !== id && x.title === b.title) ? b.title + ' (' + b.lang + ')' : b.title; }
 function invoiceHtml(sale){
   const st = S.settings, nl = x => String(x || "").split("\n").map(y => y.trim()).filter(Boolean), seller = nl(st.invSeller), bank = nl(st.invBank);
+  const signer = String(st.invSigner || '').trim() || S.me.name;   // Settings › Invoices, or whoever makes it
   const books = sale.lines.filter(l => l.book !== 'DONATION');
   const basic = books.reduce((t, l) => t + l.qty * l.price, 0), net = books.reduce((t, l) => t + l.amount, 0);
   const grand = net + sale.ship, multi = a => a.map((x, i) => i ? esc(x) : '<b>' + esc(x) + '</b>').join('<br>');
@@ -1126,7 +1128,7 @@ function invoiceHtml(sale){
       row('Add: Freight / Courier Charges (INR)', '+', money(sale.ship)) +
       '<tr class="g"><td><b>Grand Total (INR)</b></td><td></td><td class="r"><b>' + money(grand) + '</b></td></tr></table></div>' +
     '<div class="irow"><div class="ibox"><div class="ih"><u>Our Bank Details for Payment</u></div><div class="ib">' + bank.map(esc).join('<br>') + '</div></div>' +
-      '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig">' + esc(S.me.name) + '</div><div>Signed digitally by ' + esc(S.me.name) + '<br>on ' + dotDate(today) + '</div></div></div>' +
+      '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(today) + '</div></div></div>' +
     '<div class="irow"><div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.buyer || '') + '<br><br>Contact: ' + esc([sale.billContact, sale.billPhone].filter(Boolean).join(', ')) + '<br><br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
       '<div class="ibox isign"><div style="flex:1"></div>Receiver’s Signature</div></div>' +
     '<p class="ifoot">This is a computer-generated invoice. Scan the QR code to check that it is genuine.</p>';
@@ -1349,7 +1351,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'invForm') return;
   e.preventDefault();
-  try { await call('saveSettings', { settings: { invSeller: e.target.elements.invSeller.value, invBank: e.target.elements.invBank.value } }); toast('Invoice details saved'); } catch (x) { toast(x.message, true); }
+  try { await call('saveSettings', { settings: { invSeller: e.target.elements.invSeller.value, invBank: e.target.elements.invBank.value, invSigner: e.target.elements.invSigner.value } }); toast('Invoice details saved'); } catch (x) { toast(x.message, true); }
 });
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'setForm') return;
