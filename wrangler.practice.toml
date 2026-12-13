@@ -1,0 +1,24 @@
+# Cloudflare's settings for the PRACTICE server (deployed from the practice branch).
+# The practice copy of the app (…/practice/) talks to it: config.js PRACTICE_SERVER_URL.
+# It keeps its own records, and reads the live records (sign-ins, "Start over") through
+# the live server's Durable Object (LIVE). Only signing in and out happen there, as before.
+name = "book-sales-practice"
+main = "server/worker.js"
+compatibility_date = "2025-06-01"
+
+[[durable_objects.bindings]]
+name = "RECORDS"
+class_name = "Records"
+
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "Records"
+script_name = "book-sales"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Records"]
+
+[vars]
+PRACTICE = "1"
+GOOGLE_CLIENT_ID = "804404330784-nh6jgg410n2aqju7qvep70iq7fiev0r9.apps.googleusercontent.com"

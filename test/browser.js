@@ -37,9 +37,10 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
         return route.fulfill({ status: r.status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: await r.text() }); }
       if (!REAL && u.startsWith(API)) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(await g.askAsync(route.request().postData() || '{}')) });
       if (u.startsWith('http://app.test/')) {
-        const rel = new URL(u).pathname.slice(1) || 'index.html';
+        // …/practice/ is the practice copy of the app (the same files here).
+        const rel = new URL(u).pathname.slice(1).replace(/^practice\//, '') || 'index.html';
         const f = path.join(ROOT, rel);
-        if (rel === 'config.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace(/SERVER_URL:\s*'[^']*'/, "SERVER_URL: '" + api + "'") });
+        if (rel === 'config.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace(/ SERVER_URL:\s*'[^']*'/, " SERVER_URL: '" + api + "'").replace(/PRACTICE_SERVER_URL:\s*'[^']*'/, "PRACTICE_SERVER_URL: '" + papi + "'") });
         if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : rel.endsWith('.png') ? 'image/png' : rel.endsWith('.jpeg') ? 'image/jpeg' : 'text/javascript' });
         return route.fulfill({ status: 404, body: '' });
       }
@@ -242,18 +243,18 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('1280px: settings fit', await fits(pg));
     // ---- the practice space ----
     ok('the menu has Advanced › Practice Space, opening in a new tab', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'), h = a.previousElementSibling;
-      return h.textContent === 'Advanced' && a.offsetParent && /[?&]practice(&|#|$)/.test(a.getAttribute('href')) && a.target === '_blank'; }));
+      return h.textContent === 'Advanced' && a.offsetParent && /\/practice\/(#|$)/.test(a.getAttribute('href')) && a.target === '_blank'; }));
     ok('the live app has no practice banner or practice colour', await pg.evaluate(() => document.querySelector('#practiceBar').hidden && !document.documentElement.classList.contains('practice')));
     const liveBg = await pg.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const liveBooks = await pg.evaluate(() => S.books.length);
     await pg.context().close();
     for (const [w, phone, tag] of [[390, true, 'p'], [1280, false, 'c']]) {
       pg = await open(w, phone);
-      if (phone) { await pg.goto('http://app.test/index.html?practice'); await wait(500);
+      if (phone) { await pg.goto('http://app.test/practice/'); await wait(500);
         ok('practice opened without a sign-in asks for one', await pg.isVisible('#fakeGsi'));
         await pg.click('#fakeGsi'); await wait(700);
       } else { await pg.goto('http://app.test/index.html'); await wait(300); await pg.click('#fakeGsi'); await wait(700);
-        await pg.goto('http://app.test/index.html?practice'); await wait(700);
+        await pg.goto('http://app.test/practice/'); await wait(700);
         ok('signed in to the live app, practice opens straight away', await pg.isVisible('#main') && !(await pg.isVisible('#fakeGsi'))); }
       ok(w + 'px: practice opens with a copy of the live records', await pg.evaluate(n => S.books.length === n && S.practice && !!S.practice.copiedAt, liveBooks));
       ok(w + 'px: practice has its own background colour', await pg.evaluate(bg => getComputedStyle(document.body).backgroundColor !== bg && getComputedStyle(document.body).backgroundColor === 'rgb(255, 243, 196)', liveBg));

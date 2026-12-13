@@ -11,8 +11,8 @@
 <meta name="theme-color" content="#d9802f">
 <script src="config.js"></script>
 <script>
-/* The practice space (?practice in the address): its own colour and tab icon, set before anything is drawn. */
-if (/[?&]practice(=|&|$)/.test(location.search)) {
+/* The practice space (its own copy at …/practice/, or ?practice in the address): its own colour and tab icon, set before anything is drawn. */
+if (/\/practice\/(index\.html)?$/.test(location.pathname) || /[?&]practice(=|&|$)/.test(location.search)) {
   document.documentElement.classList.add('practice');
   document.querySelector('link[rel=icon]').outerHTML = '<link rel="icon" href="favicon-practice.png" type="image/png">';
   document.querySelector('link[rel=apple-touch-icon]').href = 'apple-touch-icon-practice.png';
@@ -335,14 +335,18 @@ textarea.in{min-height:90px;resize:vertical}
    Cloudflare server named in config.js. Everything is in rupees (₹).
    ========================================================= */
 const CFG = window.APP_CONFIG || {};
-/* The practice space: the same page with ?practice in its address. It talks to
-   the server's practice records (/practice/api), a copy of the live app to try
-   things in. It uses the live app's sign-in, so it opens straight away. */
-const PRACTICE = /[?&]practice(=|&|$)/.test(location.search);
+/* The practice space: its own copy of the app at …/practice/ (published from the
+   practice branch), talking to its own server (config.js PRACTICE_SERVER_URL), a
+   copy of the live app to try things in. ?practice in the address also works (tests).
+   It uses the live app's sign-in, so it opens straight away. */
+const PRACTICE_PATH = /\/practice\/(index\.html)?$/.test(location.pathname);
+const PRACTICE = PRACTICE_PATH || /[?&]practice(=|&|$)/.test(location.search);
 const LIVE_API = String(CFG.SERVER_URL || '/api');
-const API = PRACTICE ? LIVE_API.replace(/\/api\/?$/, '/practice/api') : LIVE_API;
+const API = PRACTICE ? String(CFG.PRACTICE_SERVER_URL || LIVE_API.replace(/\/api\/?$/, '/practice/api')) : LIVE_API;
 /* The other side: the practice space from the live app, or the live app from practice. */
 function practiceHref(on){
+  if (on && !PRACTICE) return location.pathname.replace(/[^/]*$/, '') + 'practice/' + location.hash;
+  if (!on && PRACTICE_PATH) return location.pathname.replace(/practice\/[^/]*$/, '') + location.hash;
   const q = new URLSearchParams(location.search);
   if (on) q.set('practice', '1'); else q.delete('practice');
   const qs = q.toString().replace(/practice=1/, 'practice');

@@ -27,6 +27,13 @@ export class Records extends DurableObject {
   }
 }
 
+/* Which records: on the live server, 'main' and 'practice' are its two Durable Objects.
+   On the practice server, 'practice' is its own and 'main' is the live server's (env.LIVE). */
+function recordsOf(env, space) {
+  const ns = env.PRACTICE && space === 'main' ? env.LIVE : env.RECORDS;
+  return ns.get(ns.idFromName(space));
+}
+
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
 
 export default {
@@ -47,10 +54,11 @@ export default {
         delete body.idToken;
       }
       const call = async (space, path, payload) => {
-        const records = env.RECORDS.get(env.RECORDS.idFromName(space));
+        const records = recordsOf(env, space);
         return (await records.fetch('https://records' + path, { method: 'POST', body: JSON.stringify(payload) })).json();
       };
-      const out = url.pathname === '/api' ? await call('main', '/api', body) : await askPractice(body, call);
+      // The practice server (env.PRACTICE, wrangler.practice.toml) answers everything from practice.
+      const out = url.pathname === '/api' && !env.PRACTICE ? await call('main', '/api', body) : await askPractice(body, call);
       return Response.json(out, { headers: Object.assign({ 'Cache-Control': 'no-store' }, CORS) });
     }
     return new Response('The Book Sales server is running. The app itself is on GitHub Pages.', { headers: CORS });

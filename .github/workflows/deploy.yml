@@ -1,8 +1,11 @@
 name: Deploy
 
+# main     = the live app (server "book-sales", screens at …/books/)
+# practice = the practice space (server "book-sales-practice", screens at …/books/practice/)
+# Both screens are published together: the live app from main, the practice copy from practice.
 on:
   push:
-    branches: [main]
+    branches: [main, practice]
   workflow_dispatch:
 
 concurrency: deploy
@@ -24,6 +27,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: '4.20.0'
+          command: ${{ github.ref == 'refs/heads/practice' && 'deploy -c wrangler.practice.toml' || 'deploy' }}
 
   screens:
     name: Screens on GitHub Pages
@@ -36,9 +40,23 @@ jobs:
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: live
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: practice
+          path: prac
+      - name: Put the live app and the practice copy together
+        run: |
+          mkdir -p site
+          cp -r live/public/. site/
+          mkdir -p site/practice
+          if [ -d prac/public ]; then cp -r prac/public/. site/practice/; else cp -r live/public/. site/practice/; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: public
+          path: site
       - id: pages
         uses: actions/deploy-pages@v4
