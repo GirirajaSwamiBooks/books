@@ -692,25 +692,29 @@ function sheetTables_() {
   var t = function (id) { return sum[id] = sum[id] || { sold: 0, coll: 0, pend: 0, don: 0, exp: 0 }; };
   sales.forEach(function (x) { var o = t(x.place); if (x.book !== 'DONATION') o.sold += num_(x.qty); else o.don += num_(x.amount); if (x.status === 'pending') o.pend += num_(x.amount); else o.coll += num_(x.amount); });
   exps.forEach(function (x) { t(x.place || '').exp += num_(x.amount); });
-  var summary = [['Region', 'Event', 'Books sold', 'Collections (₹)', 'Still to come (₹)', 'Of which donations (₹)', 'Expenses (₹)', 'Net (₹)']];
-  var line = function (rname, ename, o) { summary.push([rname, ename, o.sold, o.coll, o.pend, o.don, o.exp, o.coll - o.exp]); };
-  var all = { sold: 0, coll: 0, pend: 0, don: 0, exp: 0 };
-  rows_('Regions').forEach(function (rg) {
-    var tot = { sold: 0, coll: 0, pend: 0, don: 0, exp: 0 };
-    var ids = [rg.id].concat(rows_('Events').filter(function (e) { return e.region === rg.id; }).map(function (e) { return e.id; }));
-    ids.forEach(function (id) { var o = sum[id] || {}; Object.keys(tot).forEach(function (k) { tot[k] += o[k] || 0; }); });
-    line(rg.name, '(whole region)', tot);
-    line(rg.name, '(region stock)', sum[rg.id] || { sold: 0, coll: 0, pend: 0, don: 0, exp: 0 });
-    rows_('Events').filter(function (e) { return e.region === rg.id; }).forEach(function (e) { line(rg.name, e.name, sum[e.id] || { sold: 0, coll: 0, pend: 0, don: 0, exp: 0 }); });
-    Object.keys(all).forEach(function (k) { all[k] += tot[k]; });
-  });
-  if (sum['']) { line('General', '', sum['']); Object.keys(all).forEach(function (k) { all[k] += sum[''][k] || 0; }); }
-  line('EVERYTHING', '', all);
   // Stock on hand: one row per book, one column per place
   var plist = [];
   rows_('Regions').forEach(function (rg) { plist.push(rg); rows_('Events').filter(function (e) { return e.region === rg.id; }).forEach(function (e) { plist.push(e); }); });
   var have = {};
   plist.forEach(function (p) { have[p.id] = stockAt_(p.id); });
+  // Summary: one line per region (its own stock and all its events together), then the total
+  var summary = [['Region', 'Books in stock', 'Books sold', 'Payments pending (₹)', 'Sales total (₹)', 'Expenses (₹)', 'Net sales (₹)']];
+  var line = function (name, o) { summary.push([name, o.stock, o.sold, o.pend, o.coll + o.pend, o.exp, o.coll + o.pend - o.exp]); };
+  var zero = function () { return { stock: 0, sold: 0, coll: 0, pend: 0, don: 0, exp: 0 }; };
+  var all = zero();
+  rows_('Regions').forEach(function (rg) {
+    var tot = zero();
+    var ids = [rg.id].concat(rows_('Events').filter(function (e) { return e.region === rg.id; }).map(function (e) { return e.id; }));
+    ids.forEach(function (id) {
+      var o = sum[id] || {};
+      ['sold', 'coll', 'pend', 'don', 'exp'].forEach(function (k) { tot[k] += o[k] || 0; });
+      Object.keys(have[id] || {}).forEach(function (bk) { tot.stock += have[id][bk] || 0; });
+    });
+    line(rg.name, tot);
+    Object.keys(all).forEach(function (k) { all[k] += tot[k]; });
+  });
+  if (sum['']) { var g = Object.assign(zero(), sum['']); line('General (no region)', g); Object.keys(all).forEach(function (k) { all[k] += g[k] || 0; }); }
+  line('ALL REGIONS', all);
   var stock = [['Book', 'Language', 'Total'].concat(plist.map(function (p) { return p.region ? p.name + ' (' + regionOf[p.id] + ')' : p.name + ' (region stock)'; }))];
   rows_('Books').filter(live).forEach(function (b) {
     var nums = plist.map(function (p) { return have[p.id][b.id] || 0; }), total = nums.reduce(function (a, c) { return a + c; }, 0);
