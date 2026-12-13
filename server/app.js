@@ -204,7 +204,23 @@ var ACTIONS = {
       if (row) { if (String(row.value) !== v) { before[k] = String(row.value); row.value = v; put_('Settings', row); changed.push(k); } }
       else if (v !== now[k]) { before[k] = now[k]; add_('Settings', { key: k, value: v }); changed.push(k); }
     });
+    // "Save for everyone" on the invoice details also puts this person back on everyone's details.
+    var mk = myInvKey_(r.me), mine = have.filter(function (x) { return x.key === mk; })[0];
+    if (r.clearMyInvoice && mine && String(mine.value)) { before[mk] = String(mine.value); mine.value = ''; put_('Settings', mine); changed.push('their own invoice details (now everyone\u2019s)'); }
     if (changed.length) logIt_(r.me.name, 'Changed settings: ' + changed.map(function (k) { return SETTING_NAMES[k] || k; }).join(', '), 'settings', { t: 'settings', before: before });
+  },
+
+  /* Invoice details for one person only (Settings › Invoices › Save for me only): one Settings
+     row per person, 'inv:<login>' = { invSeller, invBank, invSigner } as JSON ('' = use everyone's). */
+  saveMyInvoice: function (r) {
+    var k = myInvKey_(r.me);
+    var row = rows_('Settings').filter(function (x) { return x.key === k; })[0];
+    var m = r.mine || {}, v = r.clear ? '' : JSON.stringify({ invSeller: String(m.invSeller || '').trim().slice(0, 1000),
+      invBank: String(m.invBank || '').trim().slice(0, 1000), invSigner: clip_(m.invSigner, 80) });
+    var was = row ? String(row.value) : '';
+    if (was === v) return { noBump: true };
+    if (row) { row.value = v; put_('Settings', row); } else add_('Settings', { key: k, value: v });
+    logIt_(r.me.name, v ? 'Changed their own invoice details' : 'Went back to everyone\u2019s invoice details', 'settings', { t: 'settings', before: (function () { var o = {}; o[k] = was; return o; })() });
   },
 
   /* --- books --- */
@@ -806,6 +822,7 @@ function regionOf_(placeId) {
   var ev = one_('Events', placeId), reg = one_('Regions', ev ? ev.region : placeId);
   return reg || { id: placeId, name: 'Invoice' };
 }
+function myInvKey_(me) { return 'inv:' + String(me.login || '').toLowerCase(); }
 function bookMap_() { var m = {}; rows_('Books').forEach(function (b) { if (b.deleted !== 'yes') m[b.id] = b; }); return m; }
 
 /* ---------------- people and sessions ---------------- */

@@ -298,6 +298,17 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   const w2 = changes(); A('state'); ok('invoice settings cost nothing until saved', changes() === w2 && A('state').state.settings.invSeller === '');
   A('saveSettings', { settings: { invSeller: 'SRI GIRIRAJ TRUST\nVrindavan', invBank: 'Bank of India' } });
   ok('invoice settings save', A('state').state.settings.invSeller === 'SRI GIRIRAJ TRUST\nVrindavan');
+  const w3 = changes(); A('saveMyInvoice', { mine: { invSeller: 'MY OWN TRUST', invBank: 'My bank', invSigner: 'Me' } });
+  let st2 = A('state').state;
+  ok('my own invoice details: one row, for me only', changes() - w3 <= 4 && JSON.parse(st2.settings['inv:gita@gmail.com']).invSeller === 'MY OWN TRUST' && st2.settings.invSeller === 'SRI GIRIRAJ TRUST\nVrindavan');
+  const w4 = changes(); A('saveMyInvoice', { mine: { invSeller: 'MY OWN TRUST', invBank: 'My bank', invSigner: 'Me' } });
+  ok('saving the same again writes nothing', changes() === w4);
+  A('saveSettings', { settings: { invSeller: 'SRI GIRIRAJ TRUST\nVrindavan', invBank: 'Bank of India' }, clearMyInvoice: true });
+  ok('save for everyone puts me back on everyone\u2019s', A('state').state.settings['inv:gita@gmail.com'] === '');
+  A('saveMyInvoice', { mine: { invSeller: 'MINE AGAIN' } }); A('saveMyInvoice', { clear: true });
+  ok('use everyone\u2019s instead', A('state').state.settings['inv:gita@gmail.com'] === '');
+  U(entry(/^Went back to everyone/));
+  ok('the Activity Log can undo it (my own details come back)', JSON.parse(A('state').state.settings['inv:gita@gmail.com']).invSeller === 'MINE AGAIN');
   ok('the check page names the seller', ask({ action: 'verifyInvoice', id: v1.id, k }).seller === 'SRI GIRIRAJ TRUST');
   const { verifyPage } = await import('../server/verify.js');
   ok('the check page says genuine, cancelled or not genuine', /Genuine invoice/.test(verifyPage({ ok: true, inv: 'X 1', total: 5 })) && /cancelled/.test(verifyPage({ ok: true, cancelled: true })) && /Not a genuine/.test(verifyPage({ ok: false })));

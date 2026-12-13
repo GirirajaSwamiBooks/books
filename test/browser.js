@@ -258,8 +258,12 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('Settings shows the Google link code', await pg.evaluate(() => /Link code/.test(document.body.textContent) && !!SHEET && SHEET.linkCode.length === 24));
     await pg.fill('[name=invSeller]', 'SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST\nHouse #160, Raman Reti Bageecha,\nParikrama Marg, Raman Reti,\nVrindavan - 281121, Uttar Pradesh, India.\nContact: Radhapadadhuli Dasi\nEmail: trust@example.org');
     await pg.fill('[name=invBank]', 'Account Name: SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST\nBank of India Current A/C: 0000\nIFSC Code: BKID0000000\nPAN: AAAAA0000A');
-    await pg.fill('[name=invSigner]', 'Radhapadadhuli Dasi'); await pg.click('text=Save invoice details'); await wait(300);
-    ok('invoice details save in Settings', await pg.evaluate(() => /^SRI GIRIRAJ/.test(S.settings.invSeller) && /IFSC/.test(S.settings.invBank)));
+    await pg.fill('[name=invSigner]', 'Radhapadadhuli Dasi'); await pg.click('text=Save for me only'); await wait(300);
+    ok('invoice details save for me only', await pg.evaluate(() => { const d = invDetails(); return d.own && /^SRI GIRIRAJ/.test(d.invSeller) && /IFSC/.test(d.invBank) && !S.settings.invSeller; }) && await pg.isVisible('text=Use everyone\u2019s instead'));
+    await pg.click('[data-act=invForAll]'); await wait(200);
+    ok('Save for everyone warns first', await pg.isVisible('.modal >> text=Change the invoice details for everyone?'));
+    await pg.click('.modal .ok'); await wait(400);
+    ok('…then saves for everyone, and I use everyone\u2019s', await pg.evaluate(() => { const d = invDetails(); return !d.own && /^SRI GIRIRAJ/.test(S.settings.invSeller) && d.invSigner === 'Radhapadadhuli Dasi'; }));
     await shot(pg, 'c-settings');
     ok('1280px: settings fit', await fits(pg));
     // the invoice itself, drawn on screen to look at (the PDF is this, as a picture)
@@ -267,7 +271,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       const w = document.createElement('div'); w.id = 'invShow'; w.style.cssText = 'position:absolute;left:0;top:0;z-index:999;background:#999;padding:10px'; w.innerHTML = '<div class="inv">' + invoiceHtml(s) + '</div>'; document.body.appendChild(w);
       await document.fonts.load('40px "Invoice Sign"'); });
     await wait(300);
-    ok('the invoice shows "Date of sale", "Signed digitally by" and the phone on its own line', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; return /Phone: 09689880781/.test(t) && /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Radhapadadhuli Dasi/.test(t) && /South India 2/.test(t); }));
+    ok('the invoice shows "Date of sale", "Signed digitally by" and the phone on its own line', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; return /Phone: 09689880781/.test(t) && /Name: Krishnakatha Das/.test(t) && /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Radhapadadhuli Dasi/.test(t) && /South India 2/.test(t); }));
     ok('the signature uses the handwriting font', await pg.evaluate(() => document.fonts.check('38px "Invoice Sign"')));
     ok('the invoice fits on one A4 page', await pg.evaluate(() => document.querySelector('#invShow .inv').scrollHeight <= 1123 && document.querySelector('#invShow .inv').scrollWidth <= 794));
     await (await pg.$('#invShow .inv')).screenshot({ path: path.join(OUT, 'invoice.png') });
@@ -302,7 +306,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
         ok('a region added in practice', await pg.evaluate(() => S.regions.some(r => r.name === 'Practice Region')));
         await pg.evaluate(() => location.hash = '#/settings'); await wait(300);
         ok('practice Settings says there is no spreadsheet', await pg.isVisible('text=The practice space has no Google spreadsheet'));
-        ok('practice Settings has the invoice details', await pg.isVisible('text=Save invoice details'));
+        ok('practice Settings has the invoice details', await pg.isVisible('text=Save for me only'));
         ok('390px: practice settings fit', await fits(pg));
         await shot(pg, 'p-practice-settings');
         await pg.click('#practiceBar [data-act=practiceReset]'); await wait(200);
