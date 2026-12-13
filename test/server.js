@@ -91,6 +91,7 @@ const code = A('sheetInfo').linkCode;
 r = ask({ action: 'sheetExport', code, since: -1, sheetUrl: 'https://docs.google.com/spreadsheets/d/abc' });
 const names = (r.tables || []).map(x => x.name);
 ok('the spreadsheet gets its tabs', r.ok && names.join() === 'Summary,Sales,Expenses,Stock on Hand,Stock Moves,Books,Regions & Events,People,Activity Log', names.join());
+ok('the Summary has one line per region and a total', r.tables[0].rows[0].join() === 'Region,Books in stock,Books sold,Payments pending (₹),Sales total (₹),Expenses (₹),Net sales (₹)' && r.tables[0].rows.every(x => x.length === 7) && r.tables[0].rows[r.tables[0].rows.length - 1][0] === 'ALL REGIONS' && (() => { const rows = r.tables[0].rows, last = rows[rows.length - 1]; return [1, 2, 3, 4, 5, 6].every(i => rows.slice(1, -1).reduce((a, x) => a + x[i], 0) === last[i]) && last[6] === last[4] - last[5]; })(), JSON.stringify(r.tables[0].rows));
 ok('…with the sales in rupees', r.tables[1].rows.some(x => x[4] === 'Donation' && x[8] === 101));
 ok('…and the People tab lists Google accounts', r.tables[7].rows[1][1] === 'gita@gmail.com');
 ok('…stock on hand per place', r.tables[3].rows[1][2] === 9 && r.tables[3].rows[1][4] === 3, JSON.stringify(r.tables[3].rows.slice(0, 3)));
