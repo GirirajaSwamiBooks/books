@@ -164,14 +164,17 @@ var ACTIONS = {
     var code = DB.getProp('linkCode');
     if (!code || String(r.code || '') !== code) return { ok: false, error: 'The link code is not right. Copy it again from the app: Settings › Google Spreadsheet.' };
     if (r.sheetUrl && /^https:\/\/docs\.google\.com\//.test(String(r.sheetUrl)) && DB.getProp('sheetUrl') !== String(r.sheetUrl)) DB.setProp('sheetUrl', String(r.sheetUrl));
-    DB.setProp('sheetSeen', now_());
+    // Google asks every minute: keep "last checked" in memory, and save it at most every 6 hours (fewer Cloudflare writes).
+    SHEET_SEEN_ = now_();
+    var saved = DB.getProp('sheetSeen');
+    if (!saved || Date.parse(SHEET_SEEN_.replace(' ', 'T') + 'Z') - Date.parse(saved.replace(' ', 'T') + 'Z') >= 6 * 36e5) DB.setProp('sheetSeen', SHEET_SEEN_);
     var v = ver_();
     if (Number(r.since) === v) return { ok: true, same: true, ver: v };
     return { ok: true, ver: v, tables: sheetTables_() };
   },
   sheetInfo: function () {
     if (!DB.getProp('linkCode')) DB.setProp('linkCode', uuid_().replace(/-/g, '').slice(0, 24));
-    return { ok: true, noBump: true, linkCode: DB.getProp('linkCode'), sheetUrl: DB.getProp('sheetUrl') || '', sheetSeen: DB.getProp('sheetSeen') || '' };
+    return { ok: true, noBump: true, linkCode: DB.getProp('linkCode'), sheetUrl: DB.getProp('sheetUrl') || '', sheetSeen: SHEET_SEEN_ || DB.getProp('sheetSeen') || '' };
   },
   newLinkCode: function (r) {
     DB.setProp('linkCode', uuid_().replace(/-/g, '').slice(0, 24));
@@ -803,6 +806,7 @@ function who_(tok) {
      DB.getProp(k) / DB.setProp(k, v) / DB.delProp(k) / DB.props(prefix) */
 var DB = null;
 var CACHE_ = {};
+var SHEET_SEEN_ = '';                     // when Google's script last asked (memory only; saved at most every 6 hours)
 function ensure_() {
   if (CACHE_.ensured) return;
   var have = settings_raw_();

@@ -95,6 +95,15 @@ ok('…with the sales in rupees', r.tables[1].rows.some(x => x[4] === 'Donation'
 ok('…and the People tab lists Google accounts', r.tables[7].rows[1][1] === 'gita@gmail.com');
 ok('…stock on hand per place', r.tables[3].rows[1][2] === 9 && r.tables[3].rows[1][4] === 3, JSON.stringify(r.tables[3].rows.slice(0, 3)));
 ok('nothing new, nothing sent', ask({ action: 'sheetExport', code, since: r.ver }).same === true);
+ok('Google checking every minute writes nothing (saved at most every 6 hours)', (() => {
+  const hourAgo = new Date(Date.now() + 330 * 6e4 - 36e5).toISOString().slice(0, 16).replace('T', ' ');
+  db.exec("UPDATE prop SET v = ? WHERE k = 'sheetSeen'", hourAgo);
+  ask({ action: 'sheetExport', code, since: r.ver });
+  const kept = db.exec("SELECT v FROM prop WHERE k = 'sheetSeen'")[0].v === hourAgo, shown = A('sheetInfo').sheetSeen !== hourAgo;
+  db.exec("UPDATE prop SET v = '2026-01-01 00:00' WHERE k = 'sheetSeen'");
+  ask({ action: 'sheetExport', code, since: r.ver });
+  return kept && shown && db.exec("SELECT v FROM prop WHERE k = 'sheetSeen'")[0].v !== '2026-01-01 00:00';
+})());
 ok('the app learns the spreadsheet address', A('state').state.sheetUrl === 'https://docs.google.com/spreadsheets/d/abc');
 ok('a new link code stops the old one', A('newLinkCode').ok && !ask({ action: 'sheetExport', code }).ok);
 ok('a failed change keeps nothing', (() => { const before = db.exec('SELECT COUNT(*) c FROM rec')[0].c; A('sell', { place: E1, lines: [{ book: 'nope', qty: 1, price: 1 }], pay: 'Cash' }); return db.exec('SELECT COUNT(*) c FROM rec')[0].c === before; })());
