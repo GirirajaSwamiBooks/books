@@ -179,7 +179,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('390px: the iPhone pop-up fits', await fits(pg));
     await pg.screenshot({ path: path.join(OUT, 'p-add-to-home-iphone.png') });
     await pg.tap('#pwa [data-pwa=done]'); await wait(100);
-    ok('iPhone: I\u2019ve added it hides the pop-up for good', await pg.evaluate(() => { localStorage.getItem('pwaNotNow'); pwaOffer(); return document.querySelector('#pwa').hidden && Number(localStorage.getItem('pwaNotNow')) > Date.now() + 1e13; }));
+    ok('iPhone: Added hides the pop-up for good', await pg.evaluate(() => { localStorage.getItem('pwaNotNow'); pwaOffer(); return document.querySelector('#pwa').hidden && Number(localStorage.getItem('pwaNotNow')) > Date.now() + 1e13; }));
     ok('phone header shows both pictures', await pg.evaluate(() => [...document.querySelectorAll('#hdr .pic')].every(i => getComputedStyle(i).visibility === 'visible' && i.getBoundingClientRect().width > 40)));
     // Activity Log on a phone: days, lines of a stock change, deleting one line
     await pg.evaluate(() => location.hash = '#/log'); await wait(600);

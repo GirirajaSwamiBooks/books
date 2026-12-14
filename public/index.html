@@ -1469,7 +1469,7 @@ function pwaOffer(){
   const name = PRACTICE ? 'the Practice Space' : esc((S && S.settings.appName) || 'Book Sales');
   $('.pwa-tx', box).innerHTML = PWA_EVT ? '<b>Add ' + name + ' to your home screen?</b><br>It opens like an app, in one tap.'
     : '<b>To add the app to your home screen:</b><br>Tap the share icon ' + SHARE_ICON + ' next to the URL, then click \u201cAdd to Home Screen\u201d';
-  $('.pwa-b', box).innerHTML = '<button type="button" class="btn sm" data-pwa="no">Not now</button>' + (PWA_EVT ? '<button type="button" class="btn gold sm" data-pwa="add">Add</button>' : '<button type="button" class="btn gold sm" data-pwa="done">I\u2019ve added it</button>');
+  $('.pwa-b', box).innerHTML = '<button type="button" class="btn sm" data-pwa="no">Not now</button>' + (PWA_EVT ? '<button type="button" class="btn gold sm" data-pwa="add">Add</button>' : '<button type="button" class="btn gold sm" data-pwa="done">Added</button>');
   box.hidden = false;
 }
 document.addEventListener('click', async e => {
