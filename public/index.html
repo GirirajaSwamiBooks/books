@@ -841,7 +841,7 @@ function pgExpenses(){
    don't matter), so nothing new is saved. Pick one and a date range to see all
    their sales, and make one statement (PDF) of everything in that range. */
 const custKey = n => fold(n).replace(/\s+/g, ' ').trim();
-const BILL = ['billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail'];
+const BILL = ['billAddr', 'billGst', 'billPhone', 'billEmail'];
 function customers(){
   if (D.cust) return D.cust;
   const m = {};
@@ -975,7 +975,7 @@ function statementHtml(c, list){
     '<div class="ibox"><div class="ih">Seller:</div><div class="ib">' + (seller.length ? multi(seller) : '<i>Type the seller’s details in Settings › Invoices.</i>') + '</div></div>' +
     '<div class="ibox"><div class="ih">Bill To:</div><div class="ib two-col"><div><b>' + esc(c.name) + '</b>' +
       (det.billAddr ? '<br>' + esc(det.billAddr) : '') + (det.billGst ? '<br>GST No: ' + esc(det.billGst) : '') + '</div>' +
-      '<div><u>Contact Details:</u><br>Contact Person: ' + esc(det.billContact || '') + '<br>Phone: ' + esc(det.billPhone || '') + '<br>Email: ' + esc(det.billEmail || '') + '</div></div></div>' +
+      '<div><u>Contact Details:</u><br>Phone: ' + esc(det.billPhone || '') + '<br>Email: ' + esc(det.billEmail || '') + '</div></div></div>' +
     '<table class="igoods istmt"><thead><tr><th>Sr.<br>No.</th><th>Date</th><th>Invoice No.</th><th>Description of Goods</th><th>Qty.</th><th>Unit Rate<br>(INR)</th><th>Disc.</th><th>Total<br>(INR)</th></tr></thead><tbody>' + rows +
       '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>' +
     '<div class="ibox itot"><table>' + row('Total Basic (INR)', '', money(basic)) +
@@ -987,7 +987,7 @@ function statementHtml(c, list){
       '</table></div>' +
     '<div class="irow"><div class="ibox"><div class="ih"><u>Our Bank Details for Payment</u></div><div class="ib">' + bank.map(esc).join('<br>') + '</div></div>' +
       '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(day) + (sc.m ? '<br>Mobile: ' + esc(sc.m) : '') + (sc.e ? '<br>Email: ' + esc(sc.e) : '') + '</div></div></div>' +
-    '<div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(det.billContact || c.name) + '<br>Contact: ' + esc(det.billPhone || '') + '<br>Period: ' + period + '</div></div>' +
+    '<div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(c.name) + '<br>Contact: ' + esc(det.billPhone || '') + '<br>Period: ' + period + '</div></div>' +
     '<p class="ifoot">This is a computer-generated statement of the sales listed above.</p>';
 }
 const stmtName = c => ('Statement ' + c.name + ' ' + today()).replace(/[\\/:*?"<>|]+/g, '');
@@ -1373,10 +1373,9 @@ function invoiceFields(old, placeId){
   return '<details class="invd"' + (open ? ' open' : '') + '><summary>Invoice details <small style="font-weight:400;color:var(--muted)">(optional)</small></summary>' +
     buyerField(old) +
     '<label class="f"><span>Address</span><input class="in" name="billAddr" maxlength="200" value="' + v('billAddr') + '"></label>' +
-    '<div class="two"><label class="f"><span>GST no.</span><input class="in" name="billGst" maxlength="20" value="' + v('billGst') + '"></label>' +
+    '<div class="two"><label class="f"><span>Phone</span><input class="in" name="billPhone" type="tel" inputmode="tel" maxlength="30" value="' + v('billPhone') + '"></label>' +
     '<label class="f"><span>Email</span><input class="in" name="billEmail" type="email" maxlength="80" value="' + v('billEmail') + '"></label></div>' +
-    '<div class="two"><label class="f"><span>Contact person</span><input class="in" name="billContact" maxlength="80" value="' + v('billContact') + '"></label>' +
-    '<label class="f"><span>Phone</span><input class="in" name="billPhone" type="tel" inputmode="tel" maxlength="30" value="' + v('billPhone') + '"></label></div>' +
+    '<label class="f"><span>GST no.</span><input class="in" name="billGst" maxlength="20" value="' + v('billGst') + '"></label>' +
     '<div class="two"><label class="f"><span>Discount (%)</span><input class="in" name="disc" type="number" inputmode="decimal" min="0" max="100" step="any" value="' + v('disc') + '"></label>' +
     '<label class="f"><span>Courier charges (₹)</span><input class="in" name="ship" type="number" inputmode="decimal" min="0" step="any" value="' + v('ship') + '"></label></div>' +
     '<div class="two"><label class="f"><span>Invoice details from</span><select class="in" name="invFrom">' + opt('all', 'All regions (default)', from === 'all') +
@@ -1554,7 +1553,7 @@ function invoiceHtml(sale){
     '<div class="ibox"><div class="ih">Seller:</div><div class="ib">' + (seller.length ? multi(seller) : '<i>Type the seller’s details in Settings › Invoices.</i>') + '</div></div>' +
     '<div class="ibox"><div class="ih">Bill To / Consignee (Address of Delivery):</div><div class="ib two-col"><div>' + (sale.buyer ? '<b>' + esc(sale.buyer) + '</b>' : '') +
       (sale.billAddr ? '<br>' + esc(sale.billAddr) : '') + (sale.billGst ? '<br>GST No: ' + esc(sale.billGst) : '') + '</div>' +
-      '<div><u>Contact Details:</u><br>Contact Person: ' + esc(sale.billContact || '') + '<br>Phone: ' + esc(sale.billPhone || '') + '<br>Email: ' + esc(sale.billEmail || '') + '</div></div></div>' +
+      '<div><u>Contact Details:</u><br>Phone: ' + esc(sale.billPhone || '') + '<br>Email: ' + esc(sale.billEmail || '') + '</div></div></div>' +
     histBox + (hist.length ? '<div class="iupd">Updated transaction (Invoice ' + esc(sale.inv) + ')</div>' : '') +
     '<table class="igoods"><thead><tr><th>Sr.<br>No.</th><th>Description of Goods</th><th>Qty.</th><th>Unit</th><th>Unit Rate<br>(INR)</th><th>Total<br>(INR)</th></tr></thead><tbody>' +
       books.map((l, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(D.books[l.book] ? invTitle(l.book) : l.title || l.book) + '</td><td class="c">' + l.qty + '</td><td class="c">Nos.</td><td class="r">' + money(l.price) + '</td><td class="r">' + money(l.qty * l.price) + '</td></tr>').join('') +
@@ -1570,7 +1569,7 @@ function invoiceHtml(sale){
       '</table></div>' +
     '<div class="irow"><div class="ibox"><div class="ih"><u>Our Bank Details for Payment</u></div><div class="ib">' + bank.map(esc).join('<br>') + '</div></div>' +
       '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(today) + (snap.gm ? '<br>Mobile: ' + esc(snap.gm) : '') + (snap.ge ? '<br>Email: ' + esc(snap.ge) : '') + '</div></div></div>' +
-    '<div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.billContact || sale.buyer || '') + '<br>Contact: ' + esc(sale.billPhone || '') + '<br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
+    '<div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.buyer || '') + '<br>Contact: ' + esc(sale.billPhone || '') + '<br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
     '<p class="ifoot">This is a computer-generated invoice. Scan the QR code to check that it is genuine.</p>';
 }
 // The invoice on screen first (as it was made), with Edit and Download.
