@@ -171,6 +171,12 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.tap('#pwa [data-pwa=no]'); await wait(100);
     await pg.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => {}; e.userChoice = Promise.resolve({}); window.dispatchEvent(e); }); await wait(200);
     ok('Not now is remembered on this phone', await pg.evaluate(() => document.querySelector('#pwa').hidden && Number(localStorage.getItem('pwaNotNow')) > Date.now()));
+    // iPhone: no install window, so the pop-up says how (share icon, Add to Home Screen)
+    await pg.evaluate(() => { localStorage.removeItem('pwaNotNow'); PWA_EVT = null; Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', configurable: true }); pwaOffer(); }); await wait(100);
+    ok('iPhone: the pop-up gives the steps with the share icon', await pg.evaluate(() => { const t = document.querySelector('#pwa .pwa-tx'); return !document.querySelector('#pwa').hidden && /^To add the app to your home screen:Next to the URL, tap the share icon , click \u201cAdd to Home Screen\u201d$/.test(t.textContent) && !!t.querySelector('svg.pwa-share'); }));
+    ok('390px: the iPhone pop-up fits', await fits(pg));
+    await pg.screenshot({ path: path.join(OUT, 'p-add-to-home-iphone.png') });
+    await pg.tap('#pwa [data-pwa=no]'); await wait(100);
     ok('phone header shows both pictures', await pg.evaluate(() => [...document.querySelectorAll('#hdr .pic')].every(i => getComputedStyle(i).visibility === 'visible' && i.getBoundingClientRect().width > 40)));
     // Activity Log on a phone: days, lines of a stock change, deleting one line
     await pg.evaluate(() => location.hash = '#/log'); await wait(600);
@@ -325,6 +331,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       ok(w + 'px: practice has its own background colour', await pg.evaluate(bg => getComputedStyle(document.body).backgroundColor !== bg && getComputedStyle(document.body).backgroundColor === 'rgb(255, 243, 196)', liveBg));
       ok(w + 'px: the striped banner says when it was copied, with Start over and Leave practice', await pg.evaluate(() => { const b = document.querySelector('#practiceBar');
         return !b.hidden && /Last updated from the live app/.test(b.textContent) && !!b.querySelector('[data-act=practiceReset]') && /Leave practice/.test(b.textContent); }));
+      ok(w + 'px: Practice has no home-screen shortcut', await pg.evaluate(() => !document.querySelector('link[rel=manifest]') && document.querySelector('#pwa').hidden && (pwaOffer(), document.querySelector('#pwa').hidden)));
       ok(w + 'px: the tab title and icon say Practice', await pg.evaluate(() => document.title.startsWith('🧪 Practice') && /favicon-practice/.test(document.querySelector('link[rel=icon]').href)));
       ok(w + 'px: practice and the live app share one sign-in', await pg.evaluate(() => !!localStorage.getItem('bs_token')));
       ok(w + 'px: the menu offers Leave Practice Space', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'); return /Leave Practice Space/.test(a.textContent) && !/practice/.test(a.getAttribute('href')); }));

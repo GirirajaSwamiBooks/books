@@ -19,8 +19,7 @@ if (/\/practice\/(index\.html)?$/.test(location.pathname) || /[?&]practice(=|&|$
   document.documentElement.classList.add('practice');
   document.querySelector('link[rel=icon]').outerHTML = '<link rel="icon" href="favicon-practice.png" type="image/png">';
   document.querySelector('link[rel=apple-touch-icon]').href = 'apple-touch-icon-practice.png';
-  document.querySelector('link[rel=manifest]').href = 'manifest-practice.webmanifest';
-  document.querySelector('meta[name=apple-mobile-web-app-title]').content = 'Practice';
+  document.querySelector('link[rel=manifest]').remove();   // no home-screen shortcut for practice
 }
 </script>
 <style>
@@ -265,6 +264,7 @@ textarea.in{min-height:90px;resize:vertical}
 #pwa[hidden]{display:none}
 #pwa .pwa-ic{width:48px;height:48px;border-radius:11px;grid-row:span 2}
 #pwa .pwa-tx{font-size:14.5px;line-height:1.35}
+#pwa .pwa-share{vertical-align:-3px;margin:0 1px}
 #pwa .pwa-b{display:flex;gap:8px;justify-content:flex-end}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#2d2a26;color:#fff;border-radius:10px;padding:10px 16px;z-index:80;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
@@ -1452,20 +1452,21 @@ async function showSignIn(){
    in Safari. "Not now" is remembered on this phone for 30 days (nothing is saved on the server). */
 let PWA_EVT = null;
 const PWA_KEY = (PRACTICE ? 'practice:' : '') + 'pwaNotNow';
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!PRACTICE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); PWA_EVT = e; if (!$('#app').hidden) pwaOffer(); });
 window.addEventListener('appinstalled', () => { $('#pwa').hidden = true; });
+// Apple's share icon (a square with an arrow pointing up)
+const SHARE_ICON = '<svg class="pwa-share" viewBox="0 0 20 24" width="15" height="18" aria-label="share icon" fill="none" stroke="#1a73e8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15V2M5.5 6.5 10 2l4.5 4.5"/><path d="M6.5 10H4a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 4 22h12a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 16 10h-2.5"/></svg>';
 function pwaOffer(){
   const box = $('#pwa');
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const phone = (navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches) && Math.min(screen.width, innerWidth) < 900;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const later = Number(localStorage.getItem(PWA_KEY) || 0);
-  if (standalone || !phone || Date.now() < later || !box.hidden || (!PWA_EVT && !ios)) return;
+  if (PRACTICE || standalone || !phone || Date.now() < later || !box.hidden || (!PWA_EVT && !ios)) return;
   const name = PRACTICE ? 'the Practice Space' : esc((S && S.settings.appName) || 'Book Sales');
-  $('.pwa-ic', box).src = PRACTICE ? 'icon-practice-192.png' : 'icon-192.png';
   $('.pwa-tx', box).innerHTML = PWA_EVT ? '<b>Add ' + name + ' to your home screen?</b><br>It opens like an app, in one tap.'
-    : '<b>Add ' + name + ' to your home screen:</b> in Safari, tap <b>Share</b> (the square with an arrow pointing up), then <b>Add to Home Screen</b>.';
+    : '<b>To add the app to your home screen:</b><br>Next to the URL, tap the share icon ' + SHARE_ICON + ', click \u201cAdd to Home Screen\u201d';
   $('.pwa-b', box).innerHTML = '<button type="button" class="btn sm" data-pwa="no">Not now</button>' + (PWA_EVT ? '<button type="button" class="btn gold sm" data-pwa="add">Add</button>' : '');
   box.hidden = false;
 }
