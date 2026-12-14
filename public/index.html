@@ -6,7 +6,7 @@
 <!-- Phones: don't turn email addresses (or numbers) into "write an email" / "call" links. -->
 <meta name="format-detection" content="telephone=no, email=no, address=no, date=no">
 <title>Book Sales</title>
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1466,7 +1466,7 @@ function pwaOffer(){
   if (PRACTICE || standalone || !phone || Date.now() < later || !box.hidden || (!PWA_EVT && !ios)) return;
   const name = PRACTICE ? 'the Practice Space' : esc((S && S.settings.appName) || 'Book Sales');
   $('.pwa-tx', box).innerHTML = PWA_EVT ? '<b>Add ' + name + ' to your home screen?</b><br>It opens like an app, in one tap.'
-    : '<b>To add the app to your home screen:</b><br>Next to the URL, tap the share icon ' + SHARE_ICON + ', click \u201cAdd to Home Screen\u201d';
+    : '<b>To add the app to your home screen:</b><br>Tap the share icon ' + SHARE_ICON + ' next to the URL, then click \u201cAdd to Home Screen\u201d';
   $('.pwa-b', box).innerHTML = '<button type="button" class="btn sm" data-pwa="no">Not now</button>' + (PWA_EVT ? '<button type="button" class="btn gold sm" data-pwa="add">Add</button>' : '');
   box.hidden = false;
 }

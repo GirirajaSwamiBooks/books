@@ -173,7 +173,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('Not now is remembered on this phone', await pg.evaluate(() => document.querySelector('#pwa').hidden && Number(localStorage.getItem('pwaNotNow')) > Date.now()));
     // iPhone: no install window, so the pop-up says how (share icon, Add to Home Screen)
     await pg.evaluate(() => { localStorage.removeItem('pwaNotNow'); PWA_EVT = null; Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', configurable: true }); pwaOffer(); }); await wait(100);
-    ok('iPhone: the pop-up gives the steps with the share icon', await pg.evaluate(() => { const t = document.querySelector('#pwa .pwa-tx'); return !document.querySelector('#pwa').hidden && /^To add the app to your home screen:Next to the URL, tap the share icon , click \u201cAdd to Home Screen\u201d$/.test(t.textContent) && !!t.querySelector('svg.pwa-share'); }));
+    ok('iPhone: the pop-up gives the steps with the share icon', await pg.evaluate(() => { const t = document.querySelector('#pwa .pwa-tx'); return !document.querySelector('#pwa').hidden && /^To add the app to your home screen:Tap the share icon  next to the URL, then click \u201cAdd to Home Screen\u201d$/.test(t.textContent) && !!t.querySelector('svg.pwa-share'); }));
     ok('390px: the iPhone pop-up fits', await fits(pg));
     await pg.screenshot({ path: path.join(OUT, 'p-add-to-home-iphone.png') });
     await pg.tap('#pwa [data-pwa=no]'); await wait(100);
