@@ -276,6 +276,9 @@ textarea.in{min-height:90px;resize:vertical}
 .invprev{overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#fff}
 .invprev .inv{transform-origin:0 0}
 .invbtns{margin:0 0 10px}
+.invcmp h4{margin:8px 0 6px;font-size:15px}
+.invcmp .lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+.invcmp .txt{white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;min-height:40px;font-size:14px;overflow-wrap:anywhere}
 .inv{width:794px;min-height:1122px;background:#fff;color:#000;padding:34px 30px;font:13px/1.35 Arial,"Helvetica Neue",sans-serif}
 .inv b{font-weight:700}
 .inv .iprac{background:#fff3c4;border:1px dashed #b8892e;text-align:center;font-weight:700;padding:4px;margin-bottom:10px}
@@ -483,7 +486,7 @@ async function call(action, data, quiet){
     if (!quiet) { busy--; if (!busy) setStatus('', 'Up to date · ' + nowHM()); }
   }
 }
-function take(st){ S = st; LOGSTALE = true; derive(); render(); }
+function take(st){ S = st; LOGSTALE = true; derive(); render(); if (INVOICES) setTimeout(invCheck, 800); }
 
 /* ---------- working things out ---------- */
 function derive(){
@@ -1199,6 +1202,36 @@ function invDetails(reg){
   if (!sh.set && me.d) return { own: false, fromMyDefault: true, invSeller: me.d.invSeller || '', invBank: me.d.invBank || '' };
   return { own: false, fromDefault: !sh.set, invSeller: sh.invSeller || '', invBank: sh.invBank || '' };
 }
+/* Someone changed everyone's details for a region where I keep my own: ask me (once per change) to
+   review them, then Keep my custom settings or Accept the changes (one write to my own row). */
+function invChange(reg){
+  let o = null; try { o = JSON.parse(S.settings[reg === 'all' ? 'invch:all' : 'invr:' + reg] || 'null'); } catch (x) {}
+  return o && o.at ? o : null;
+}
+const INV_ASKED = {};
+let INV_ASKING = false;
+async function invCheck(){
+  if (INV_ASKING || !S || !S.me || $('#modals').children.length) return;
+  let o = null; try { o = JSON.parse(S.settings['inv:' + String(S.me.login || '').toLowerCase()] || 'null'); } catch (x) {}
+  const me = myInv(), seen = (o && o.seen) || {}, login = String(S.me.login || '').toLowerCase();
+  const regs = Object.keys(me.r).concat(me.d ? ['all'] : []);
+  const reg = regs.find(g => { const ch = invChange(g); return ch && ch.login !== login && ch.at > (seen[g] || '') && !INV_ASKED[g + ch.at] && (g === 'all' || D.places[g]); });
+  if (!reg) return;
+  const ch = invChange(reg), where = reg === 'all' ? 'all regions' : esc(D.places[reg].name);
+  INV_ASKED[reg + ch.at] = true; INV_ASKING = true;
+  try {
+    const yes = await new Promise(res => { const ov = modal('Invoice settings changed', '<p>' + esc(ch.by || 'Someone') + ' has changed the default settings for this region (' + where + '), would you like to review the new settings?</p>',
+      { ok: 'Yes', onOk: async () => res(true) }); $('.cancel', ov).textContent = 'Not now'; $('.x', ov).addEventListener('click', () => res(false)); $('.cancel', ov).addEventListener('click', () => res(false)); });
+    if (!yes) return;
+    const sh = reg === 'all' ? { invSeller: S.settings.invSeller, invBank: S.settings.invBank } : invChange(reg), mine = reg === 'all' ? me.d : me.r[reg];
+    const col = (h, d) => '<div class="invcmp"><h4>' + h + '</h4><div class="lbl">Seller</div><div class="txt">' + esc(d.invSeller || '') + '</div><div class="lbl">Bank details</div><div class="txt">' + esc(d.invBank || '') + '</div></div>';
+    const ov = modal('New settings for ' + where, '<div class="two">' + col('New settings (by ' + esc(ch.by || 'someone') + ', ' + fmtWhen(ch.at) + ')', sh) + col('Your custom settings', mine) + '</div>',
+      { wide: true, ok: 'Accept the changes', onOk: async () => { await call('reviewInvoiceChange', { region: reg, accept: true }); return 'You are using the new settings for ' + (reg === 'all' ? 'all regions' : D.places[reg].name); } });
+    const keep = $('.cancel', ov); keep.textContent = 'Keep my custom settings';
+    keep.addEventListener('click', () => call('reviewInvoiceChange', { region: reg }).then(() => toast('Kept your custom settings')).catch(x => toast(x.message, true)));
+    await new Promise(res => new MutationObserver((m, ob) => { if (!ov.isConnected) { ob.disconnect(); res(); } }).observe($('#modals'), { childList: true }));
+  } finally { INV_ASKING = false; }
+}
 // My signature names (the primary first in the list it gives), or the old shared one, or my name.
 function mySigs(){
   const me = myInv();
@@ -1438,8 +1471,8 @@ document.addEventListener('click', async e => {
         const s = D.saleById[id]; saleModal(s.place, { sale: s, openInvoice: true }); return;
       }
       case 'invForAll': {
-        if (!await sure('Change the invoice details for everyone?', 'Everyone who hasn\u2019t saved their own invoice details will see these on their invoices from now on. ' +
-          'People who saved their own keep theirs. You will use these too.', 'Change for everyone')) return;
+        if (!await sure('Change the invoice details for everyone?', 'Everyone using default settings for invoices for this region will see these changes. ' +
+          'Please make sure all details are correct before submitting.', 'Change for everyone')) return;
         await call('saveInvoiceDetails', { region: INV_REG, details: invFormValues($('#invForm')), forAll: true });
         return toast('Saved for everyone');
       }

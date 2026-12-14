@@ -338,7 +338,7 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   A('saveInvoiceDetails', { region: RV, details: { invSeller: 'MY VRINDAVAN', invBank: 'x' } });
   ok('my own details for one region', JSON.parse(me()).r[RV].invSeller === 'MY VRINDAVAN' && JSON.parse(A('state').state.settings['invr:' + RV]).invSeller === 'VRINDAVAN TRUST\nRaman Reti');
   A('saveInvoiceDetails', { region: RV, details: null });
-  ok('use everyone’s again for that region', me() === '');
+  ok('use everyone\u2019s again for that region', !(JSON.parse(me() || '{}').r || {})[RV]);
   U(entry(/went back to everyone/));
   ok('…and the Activity Log can undo it', JSON.parse(me()).r[RV].invSeller === 'MY VRINDAVAN');
   A('saveInvoiceDetails', { region: RV, details: null });
@@ -364,6 +364,23 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('a sale without one is fixed on its first Invoice tap (one row), then never again', w9n <= 2 && JSON.parse(A('state').state.sales.find(x => x.id === fy.id).invSnap).s === 'FIRST', w9n + ' rows');
   A('sell', { id: fx.id, place: RV, lines: [{ book: B1, qty: 2, price: 350 }], pay: 'Cash', status: 'paid' });
   ok('editing the sale keeps the invoice as made unless new details are sent', JSON.parse(A('state').state.sales.find(x => x.id === fx.id).invSnap).s === 'MAKER TRUST');
+  // Someone changes everyone's details for a region where I keep my own: I'm asked to review.
+  A('addPerson', { name: 'Madhu', email: 'madhu@gmail.com' });
+  const tokM = ask({ action: 'signIn', idToken: await db.google('madhu@gmail.com', 'Madhu') }).token;
+  const A2 = (action, d) => ask(Object.assign({ action, token: tokM }, d));
+  A('saveInvoiceDetails', { region: RM, details: { invSeller: 'MY MUMBAI', invBank: 'mine' } });
+  const other = A2('saveInvoiceDetails', { region: RM, details: { invSeller: 'MUMBAI TRUST', invBank: 'HDFC' }, forAll: true });
+  const ch = JSON.parse(A('state').state.settings['invr:' + RM]);
+  ok('a change for everyone notes who made it and when', other.ok !== false && ch.by === 'Madhu' && ch.login === 'madhu@gmail.com' && ch.at && ch.invSeller === 'MUMBAI TRUST');
+  ok('…and leaves my own details alone', JSON.parse(me()).r[RM].invSeller === 'MY MUMBAI');
+  let w10 = changes(); A('reviewInvoiceChange', { region: RM });
+  ok('Keep my custom settings: one row, my own details stay', changes() - w10 <= 2 && JSON.parse(me()).r[RM].invSeller === 'MY MUMBAI' && JSON.parse(me()).seen[RM] === ch.at);
+  w10 = changes(); A('reviewInvoiceChange', { region: RM }); ok('…asking again writes nothing', changes() === w10);
+  A2('saveInvoiceDetails', { region: RM, details: { invSeller: 'MUMBAI TRUST 2', invBank: 'HDFC' }, forAll: true });
+  A('reviewInvoiceChange', { region: RM, accept: true });
+  ok('Accept the changes: back on everyone\u2019s', !(JSON.parse(me() || '{}').r || {})[RM]);
+  w10 = changes(); A2('saveInvoiceDetails', { region: 'all', details: { invSeller: A('state').state.settings.invSeller, invBank: A('state').state.settings.invBank }, forAll: true });
+  ok('saving everyone\u2019s unchanged writes nothing', changes() === w10);
   // An older own row ({ invSeller, invBank, invSigner }) still reads.
   db.exec("UPDATE rec SET data = json_set(data, '$.value', ?) WHERE tab = 'Settings' AND json_extract(data, '$.key') = 'inv:gita@gmail.com'", JSON.stringify({ invSeller: 'OLD', invBank: 'B', invSigner: 'Old Sig' }));
   A('saveMySignatures', { signers: ['Old Sig', 'New Sig'], primary: 0 });

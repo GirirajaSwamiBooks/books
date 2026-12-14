@@ -335,6 +335,17 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('an invoice once made doesn\u2019t change when Settings or the person change', await pg.evaluate(() => { const s = Object.assign({}, D.sales.find(x => x.inv)); s.invSnap = makeSnap('R1', 'First Maker');
       const keep = S.settings['invr:R1']; S.settings['invr:R1'] = JSON.stringify({ invSeller: 'SOMEONE ELSE', invBank: 'x' }); const h = invoiceHtml(s); S.settings['invr:R1'] = keep;
       return /SOUTH INDIA BOOK TRUST/.test(h) && !/SOMEONE ELSE/.test(h) && /Signed digitally by First Maker/.test(h); }));
+    ok('Save for everyone warns in Gita\u2019s words', await (async () => { await pg.click('[data-act=invForAll]'); await wait(200); const t = await pg.textContent('.modal'); await pg.click('.modal .cancel'); await wait(150);
+      return /Everyone using default settings for invoices for this region will see these changes\. Please make sure all details are correct before submitting\./.test(t); })());
+    // Someone else changes everyone's details for a region where I keep my own: I'm asked to review
+    await pg.evaluate(() => { S.settings['inv:gita@gmail.com'] = JSON.stringify(Object.assign(JSON.parse(S.settings['inv:gita@gmail.com'] || '{}'), { r: { R1: { invSeller: 'MY OWN SOUTH\nDetails', invBank: 'My bank' } } }));
+      S.settings['invr:R1'] = JSON.stringify({ invSeller: 'NEW SOUTH TRUST\nChennai', invBank: 'Indian Bank', by: 'Madhu', login: 'madhu@x.org', at: '2099-01-01 10:00' }); invCheck(); }); await wait(300);
+    ok('…"Madhu has changed the default settings for this region"', /Madhu has changed the default settings for this region \(South India\), would you like to review the new settings\?/.test(await pg.textContent('.modal')));
+    await pg.click('.modal .ok'); await wait(300);
+    ok('…Yes shows the new settings beside mine, with Keep and Accept', await pg.evaluate(() => { const m = document.querySelector('.modal'); return /NEW SOUTH TRUST/.test(m.textContent) && /MY OWN SOUTH/.test(m.textContent) && m.querySelector('.cancel').textContent === 'Keep my custom settings' && m.querySelector('.ok').textContent === 'Accept the changes'; }));
+    for (const w of [390, 1280]) { await pg.setViewportSize({ width: w, height: 900 }); await wait(150); ok('review fits at ' + w + 'px', await fits(pg)); await pg.screenshot({ path: path.join(OUT, 'inv-review-' + w + '.png') }); }
+    await pg.click('.modal .cancel'); await wait(500);
+    ok('…Keep my custom settings notes it, and isn\u2019t asked again', await pg.evaluate(() => !document.querySelector('.modal')));
     await pg.evaluate(() => { const s = D.sales.find(x => x.inv); s.invFrom = 'all'; });
     await shot(pg, 'c-settings');
     ok('1280px: settings fit', await fits(pg));

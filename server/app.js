@@ -236,15 +236,37 @@ var ACTIONS = {
     var before = {}, words = [], where = reg === 'all' ? 'all regions' : find_('Regions', reg).name;
     var mk = myInvKey_(r.me), mine = myInv_(settings_raw_()[mk]), hadMine = reg === 'all' ? !!mine.d : !!mine.r[reg];
     if (r.forAll && d) {
-      var vals = reg === 'all' ? d : { ['invr:' + reg]: d.invSeller || d.invBank ? JSON.stringify(d) : '' };
-      Object.keys(vals).forEach(function (k) { if (setRow_(k, vals[k], before)) words.push('everyone’s invoice details (' + where + ')'); });
+      // Who changed everyone's details and when (people with their own details for it are asked to review).
+      var mark = { by: r.me.name, login: String(r.me.login || '').toLowerCase(), at: now_() }, changedAll = false;
+      if (reg === 'all') {
+        Object.keys(d).forEach(function (k) { if (setRow_(k, d[k], before)) changedAll = true; });
+        if (changedAll) setRow_('invch:all', JSON.stringify(mark), before);
+      } else {
+        var cur = null; try { cur = JSON.parse(settings_raw_()['invr:' + reg] || 'null'); } catch (x) {}
+        cur = cur || {};
+        if ((cur.invSeller || '') !== d.invSeller || (cur.invBank || '') !== d.invBank)
+          changedAll = setRow_('invr:' + reg, d.invSeller || d.invBank ? JSON.stringify(Object.assign({}, d, mark)) : '', before);
+      }
+      if (changedAll) words.push('everyone’s invoice details (' + where + ')');
     }
     if (r.forAll || !d) { if (reg === 'all') delete mine.d; else delete mine.r[reg]; }
     else if (reg === 'all') mine.d = d; else mine.r[reg] = d;
+    if (d && !r.forAll) { var ch = invChange_(reg); if (ch) mine.seen[reg] = ch.at; }   // saving my own: I have seen the latest change
     if (setRow_(mk, myInvStr_(mine), before)) words.push(r.forAll || !d ? (hadMine ? 'went back to everyone’s invoice details (' + where + ')' : '') : 'their own invoice details (' + where + ')');
     words = words.filter(function (w, i) { return w && words.indexOf(w) === i; });
     if (!Object.keys(before).length) return { noBump: true };
     logIt_(r.me.name, 'Changed ' + words.join(', and '), 'settings', { t: 'settings', before: before });
+  },
+  /* "<name> has changed the default settings for this region": Keep my custom settings (only notes
+     that I've seen it) or Accept the changes (back on everyone's). One write to my own row. */
+  reviewInvoiceChange: function (r) {
+    var reg = String(r.region || 'all'), ch = invChange_(reg);
+    if (!ch) return { noBump: true };
+    var mk = myInvKey_(r.me), mine = myInv_(settings_raw_()[mk]), before = {}, where = reg === 'all' ? 'all regions' : (find_('Regions', reg) || {}).name;
+    mine.seen[reg] = ch.at;
+    if (r.accept) { if (reg === 'all') delete mine.d; else delete mine.r[reg]; }
+    if (!setRow_(mk, myInvStr_(mine), before)) return { noBump: true };
+    if (r.accept) logIt_(r.me.name, 'Accepted ' + ch.by + '’s invoice details (' + where + ')', 'settings', { t: 'settings', before: before });
   },
   /* My signature names (Settings › Invoices › My signatures), one of them primary. In my own row. */
   saveMySignatures: function (r) {
@@ -893,13 +915,20 @@ function myInv_(raw) {
   o = o && typeof o === 'object' ? o : {};
   if (o.invSeller !== undefined || o.invBank !== undefined || o.invSigner !== undefined)
     o = { d: { invSeller: o.invSeller || '', invBank: o.invBank || '' }, sig: o.invSigner ? [o.invSigner] : [] };
-  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0 };
+  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0, seen: o.seen || {} };
+}
+// The last change to everyone's details for a region ('all' = the default): { by, login, at }.
+function invChange_(reg) {
+  var raw = settings_raw_()[reg === 'all' ? 'invch:all' : 'invr:' + reg], o = null;
+  try { o = JSON.parse(raw || 'null'); } catch (x) {}
+  return o && o.at ? { by: o.by || '', login: o.login || '', at: o.at } : null;
 }
 function myInvStr_(o) {
   var out = {};
   if (o.d) out.d = o.d;
   if (Object.keys(o.r).length) out.r = o.r;
   if (o.sig.length) { out.sig = o.sig; if (o.p) out.p = o.p; }
+  if (o.seen && Object.keys(o.seen).length) out.seen = o.seen;
   return Object.keys(out).length ? JSON.stringify(out) : '';
 }
 // Everyone's invoice details for a region (its own, else the default).
