@@ -243,6 +243,7 @@ textarea.in{min-height:90px;resize:vertical}
 .cfilters{display:grid;grid-template-columns:2fr 1.2fr 1fr 1fr;gap:0 8px;margin-bottom:4px}
 @media (max-width:820px){ .cfilters{grid-template-columns:1fr 1fr} .cfilters > :nth-child(-n+2){grid-column:1 / -1} }
 .cinv{margin-bottom:6px}
+.cclear{margin:-4px 0 10px;text-align:right}
 .bsug > .pp-list .pp-row{display:flex;justify-content:space-between;gap:8px}
 .inv .istmt td{font-size:12px}
 .xfilters{display:grid;grid-template-columns:1.4fr 1.2fr 1fr 1fr 1.6fr;gap:8px;margin-bottom:10px}
@@ -902,36 +903,57 @@ function pgCustomers(){
   const all = customers(), c = custOf(CF.c);
   const opt = (v, t, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>';
   let f = '<div class="cfilters"><label class="f"><span>Customer</span><select class="in" data-cf="c" data-search="Search for a customer"><option value="" data-ph>Choose a customer…</option>' + all.map(x => opt(x.key, x.name, x.key === CF.c)).join('') + '</select></label>' +
-    '<label class="f"><span>Dates</span><select class="in" data-cf="per">' + Object.entries(CF_PER).map(([k, v]) => opt(k, v[0], k === CF.per)).join('') + '</select></label>' +
+    (c ? '<label class="f"><span>Dates</span><select class="in" data-cf="per">' + Object.entries(CF_PER).map(([k, v]) => opt(k, v[0], k === CF.per)).join('') + '</select></label>' +
     '<label class="f"><span>From</span><input class="in" type="date" data-cf="from" value="' + CF.from + '"></label>' +
-    '<label class="f"><span>To</span><input class="in" type="date" data-cf="to" value="' + CF.to + '"></label></div>';
+    '<label class="f"><span>To</span><input class="in" type="date" data-cf="to" value="' + CF.to + '"></label>' : '') + '</div>' +
+    (c ? '<div class="cclear"' + (CF.from || CF.to ? '' : ' hidden') + '><button type="button" class="btn sm" data-cfclear="1">✕ Clear dates</button></div>' : '');
   if (!c) {
     const body = all.length ? '<div class="rows">' + all.map(x => '<div class="row link" data-cust="' + esc(x.key) + '"><div class="main"><b>' + esc(x.name) + '</b><div class="sm">' + x.sales.length + (x.sales.length === 1 ? ' sale' : ' sales') + ' · last ' + fmtWhen(x.last) +
       (x.due ? ' · <span class="tag pend">' + rs(x.due) + ' to come</span>' : '') + '</div></div><div class="amt">' + rs(x.total) + '</div></div>').join('') + '</div>'
       : '<div class="empty">No customers yet. A sale with a buyer’s name adds one.</div>';
     return crumbs(null) + '<div class="grid">' + panel('Customer Records', f + body, { full: true, n: all.length }) + '</div>';
   }
-  const list = cfSales(c), books = list.reduce((t, s) => t + s.lines.reduce((u, l) => u + (l.book === 'DONATION' ? 0 : l.qty), 0), 0);
-  const total = list.reduce((t, s) => t + s.total, 0), due = list.filter(s => s.status === 'pending').reduce((t, s) => t + s.total, 0);
-  const from = cfInvFrom(c, list), sg = mySigs(), sig = CF.sig && sg.list.includes(CF.sig) ? CF.sig : sg.primary;
-  let h = crumbs(null) + '<div class="totals"><div class="tcard c1"><div class="k">Books</div><div class="v">' + books + '<small>BOUGHT</small></div></div>' +
-    '<div class="tcard money"><div class="k">Total</div><div class="v">' + rs(total) + '</div>' + (due ? '<div class="x"><span class="pend">' + rs(due) + ' still to come</span></div>' : '') + '</div></div>';
-  const st = INVOICES && list.length ? '<div class="two cinv"><label class="f"><span>Invoice details from</span><select class="in" data-cf="inv">' + opt('all', 'All regions (default)', from === 'all') +
-      regionsSorted().filter(g => !g.closed || g.id === from).map(g => opt(g.id, g.name, g.id === from)).join('') + invNamedOpts((v, t) => opt(v, t, v === from)) + '</select></label>' +
-    '<label class="f"><span>Signed by</span><select class="in" data-cf="sig">' + sg.list.map(x => opt(x, x, x === sig)).join('') + '</select></label></div>' : '';
-  h += '<div class="grid">' + panel('Customer Records', f + st + (list.length ? '<div class="rows">' + list.map(s => saleRow(s, null)).join('') + '</div>' : '<div class="empty">No sales to ' + esc(c.name) + ' in these dates.</div>'),
-    { full: true, n: list.length, tools: '<button class="btn sm" data-cust="">‹ All customers</button>' + (INVOICES && list.length ? '<button class="btn gold sm" data-act="custStatement">📄 Statement</button>' : '') });
+  const p = custParts(c);
+  let h = crumbs(null) + '<div id="custTop">' + p.top + '</div>';
+  h += '<div class="grid">' + panel('Customer Records', f + custInv(c) + '<div id="custBody">' + p.body + '</div>',
+    { full: true, tools: '<button class="btn sm" data-cust="">‹ All customers</button>' + (INVOICES ? '<button class="btn gold sm" data-act="custStatement">📄 Statement</button>' : '') });
   return h + '</div>';
 }
+// The parts that follow the dates (redrawn alone, so typing a date isn't interrupted).
+function custParts(c){
+  const list = cfSales(c), books = list.reduce((t, s) => t + s.lines.reduce((u, l) => u + (l.book === 'DONATION' ? 0 : l.qty), 0), 0);
+  const total = list.reduce((t, s) => t + s.total, 0), due = list.filter(s => s.status === 'pending').reduce((t, s) => t + s.total, 0);
+  return { top: '<div class="totals"><div class="tcard c1"><div class="k">Books</div><div class="v">' + books + '<small>BOUGHT</small></div></div>' +
+    '<div class="tcard money"><div class="k">Total</div><div class="v">' + rs(total) + '</div>' + (due ? '<div class="x"><span class="pend">' + rs(due) + ' still to come</span></div>' : '') + '</div></div>',
+    body: list.length ? '<div class="rows">' + list.map(s => saleRow(s, null)).join('') + '</div>' : '<div class="empty">No sales to ' + esc(c.name) + ' in these dates.</div>' };
+}
+function custInv(c){
+  if (!INVOICES) return '';
+  const opt = (v, t, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>';
+  const from = cfInvFrom(c, cfSales(c)), sg = mySigs(), sig = CF.sig && sg.list.includes(CF.sig) ? CF.sig : sg.primary;
+  return '<div class="two cinv"><label class="f"><span>Invoice details from</span><select class="in" data-cf="inv">' + opt('all', 'All regions (default)', from === 'all') +
+      regionsSorted().filter(g => !g.closed || g.id === from).map(g => opt(g.id, g.name, g.id === from)).join('') + invNamedOpts((v, t) => opt(v, t, v === from)) + '</select></label>' +
+    '<label class="f"><span>Signed by</span><select class="in" data-cf="sig">' + sg.list.map(x => opt(x, x, x === sig)).join('') + '</select></label></div>';
+}
+function custRefresh(){
+  const c = custOf(CF.c), top = $('#custTop'), body = $('#custBody'); if (!c || !top || !body) return render();
+  const p = custParts(c); top.innerHTML = p.top; body.innerHTML = p.body;
+  const per = $('[data-cf=per]'); if (per && per.value !== CF.per) per.value = CF.per;
+  ['from', 'to'].forEach(k => { const x = $('[data-cf=' + k + ']'); if (x && x !== document.activeElement && x.value !== CF[k]) x.value = CF[k]; });
+  const cl = $('.cclear'); if (cl) cl.hidden = !(CF.from || CF.to);
+}
+// A date counts once it is whole (typing "2026" passes through 0002, 0020, 0202) or empty.
+const fullDate = v => v === '' || /^(19|20)\d\d-\d\d-\d\d$/.test(v);
 document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.cf; if (!k) return;
   const v = e.target.value;
+  if (k === 'c') { CF.c = v; CF.inv = ''; return render(); }
+  if (k === 'inv' || k === 'sig') { CF[k] = v; return; }
   if (k === 'per') { CF.per = v; if (v !== 'dates') { CF.from = CF_PER[v][1] ? CF_PER[v][1]() : ''; CF.to = ''; } }
-  else if (k === 'from' || k === 'to') { CF[k] = v; CF.per = 'dates'; }
-  else if (k === 'c') { CF.c = v; CF.inv = ''; }
-  else CF[k] = v;
-  render();
+  else { if (!fullDate(v)) return; CF[k] = v; CF.per = CF.from || CF.to ? 'dates' : 'all'; }
+  custRefresh();
 });
+document.addEventListener('click', e => { if (e.target.closest('[data-cfclear]')) { CF.from = CF.to = ''; CF.per = 'all'; ['from', 'to'].forEach(k => { const x = $('[data-cf=' + k + ']'); if (x) x.value = ''; }); custRefresh(); } });
 document.addEventListener('click', e => { const r = e.target.closest('[data-cust]'); if (r) { CF.c = r.dataset.cust; CF.inv = ''; render(); window.scrollTo(0, 0); } });
 // One statement of everything a customer bought in the dates chosen (made on this device; nothing saved).
 function statementHtml(c, list){

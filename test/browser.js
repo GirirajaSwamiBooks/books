@@ -190,8 +190,11 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(v => { const x = document.querySelector('[data-cf=per]'); x.value = v; x.dispatchEvent(new Event('change', { bubbles: true })); }, 'm1'); await wait(200);
     ok('Last month sets the dates', await pg.evaluate(() => CF.from === daysAgo(30) && document.querySelector('[data-cf=from]').value === CF.from));
     await pg.evaluate(() => { const x = document.querySelector('[data-cf=from]'); x.value = '2099-01-01'; x.dispatchEvent(new Event('change', { bubbles: true })); }); await wait(200);
+    ok('a half-typed date (year 0002) changes nothing and keeps the box', await pg.evaluate(() => { const x = document.querySelector('[data-cf=from]'); window.__fromBox = x; x.value = '0002-01-01'; x.dispatchEvent(new Event('change', { bubbles: true })); return CF.from === '2099-01-01' && document.querySelector('[data-cf=from]') === x; }));
+    ok('Clear dates shows when dates are set', await pg.isVisible('[data-cfclear]'));
     ok('calendar dates narrow it down', await pg.evaluate(() => CF.per === 'dates' && !document.querySelector('#main .row.sr') && /No sales to Ramesh/.test(document.querySelector('#main').textContent)));
-    await pg.evaluate(v => { const x = document.querySelector('[data-cf=per]'); x.value = v; x.dispatchEvent(new Event('change', { bubbles: true })); }, 'all'); await wait(200);
+    await pg.tap('[data-cfclear]'); await wait(200);
+    ok('Clear dates empties both dates and shows all the sales again', await pg.evaluate(() => !CF.from && !CF.to && CF.per === 'all' && !document.querySelector('[data-cf=from]').value && document.querySelectorAll('#main .row.sr').length === 2 && document.querySelector('.cclear').hidden));
     ok('390px: a customer’s records fit', await fits(pg));
     await shot(pg, 'p-customer');
     await pg.tap('[data-act=custStatement]'); await pg.waitForSelector('.modal .invprev .inv', { timeout: 10000 }); await wait(300);
@@ -264,6 +267,10 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('1280px: Customer Records fits', await fits(pg)); await shot(pg, 'c-customers');
     await pg.click('#main [data-cust] >> text=Ramesh'); await wait(300);
     ok('1280px: a customer\u2019s records fit', await fits(pg)); await shot(pg, 'c-customer');
+    await pg.click('[data-cf=from]', { position: { x: 14, y: 20 } }); await pg.keyboard.type('12012026'); await wait(200);
+    ok('typing a date on a computer: the box stays put and the date is used', await pg.evaluate(() => CF.from === '2026-12-01' && document.activeElement === document.querySelector('[data-cf=from]') && CF.per === 'dates'));
+    await pg.keyboard.press('Backspace'); await pg.keyboard.press('Shift+Tab'); await pg.keyboard.press('Backspace'); await pg.keyboard.press('Shift+Tab'); await pg.keyboard.press('Backspace'); await wait(200);
+    ok('erasing a date on a computer clears it', await pg.evaluate(() => CF.from === '' && CF.per === 'all'));
     await pg.evaluate(() => { CF.c = ''; location.hash = '#/'; }); await wait(300);
     await pg.evaluate(() => location.hash = '#/event/E1'); await wait(300);
     await shot(pg, 'c-event');
