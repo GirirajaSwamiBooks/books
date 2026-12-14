@@ -1262,9 +1262,8 @@ function saleModal(placeId, opts){
     '<div class="bigtotal" id="saleTotal">₹0</div>' +
     '<label class="f"><span>Payment</span>' + payChips(old && old.pay) + '</label>' +
     '<label class="f"><span>Paid?</span>' + statusChips(old && old.status) + '</label>' +
-    '<div class="two"><label class="f"><span>Buyer’s name <small style="text-transform:none;letter-spacing:0">(needed if still to be paid)</small></span><input class="in" name="buyer" maxlength="80" value="' + esc(old ? old.buyer : '') + '"></label>' +
-    '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>' +
-    (INVOICES ? invoiceFields(old, placeId) : '');
+    (INVOICES ? '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label>' + invoiceFields(old, placeId)
+      : '<div class="two">' + buyerField(old) + '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>');
   const title = old ? 'Edit Sale' : single ? 'Sell ' + esc(bookName(opts.book)) : 'Multiple Book Sale';
   const ov = modal(title, body, { wide: !single, ok: old ? 'Save changes' : 'Record sale',
     onOk: async form => {
@@ -1285,8 +1284,8 @@ function saleModal(placeId, opts){
       return old ? 'Sale updated' : 'Sale recorded · ' + rs(sale ? sale.total : 0);
     } });
   const form = $('.mform', ov);
-  buyerSuggest(form);
-  form.addEventListener('change', e => { if (e.target.name === 'invFrom') invIntoSync(form, placeId, old); });
+  buyerSuggest(form); pendingSync(form);
+  form.addEventListener('change', e => { if (e.target.name === 'status') pendingSync(form, true); if (e.target.name === 'invFrom') invIntoSync(form, placeId, old); });
   if (opts.openInvoice && $('details.invd', ov)) $('details.invd', ov).open = true;   // from the invoice's Edit
   const read = () => lines.forEach((l, i) => { if (!l.b) return; l.q = parseInt(val(form, 'q_' + i), 10) || 0; l.p = val(form, 'p_' + i); });
   const sum = () => { read(); const d = Math.min(100, Math.max(0, Number(val(form, 'disc')) || 0));
@@ -1334,13 +1333,22 @@ function donationModal(placeId, old){
    Every sale of books has an invoice number per region (given by the server). The fields
    below go on the sale; the PDF is made on the device (vendor/html2pdf), so it costs the
    server nothing. Its QR code opens the server's check page (/verify). */
+const buyerField = old => '<label class="f"><span>Buyer’s name <small style="text-transform:none;letter-spacing:0">(needed if still to be paid)</small></span><input class="in" name="buyer" maxlength="80" value="' + esc(old ? old.buyer : '') + '"></label>';
+// Still to be paid: Invoice details opens, for the buyer's name (needed then).
+function pendingSync(form, focus){
+  const det = form.querySelector('details.invd'); if (!det) return;
+  const pend = (form.querySelector('[name=status]:checked') || {}).value === 'pending';
+  $('summary small', det).textContent = pend ? '(buyer\u2019s name needed)' : '(optional)';
+  if (pend && !det.open) det.open = true;
+  if (pend && focus && !val(form, 'buyer')) form.elements.buyer.focus();
+}
 function invoiceFields(old, placeId){
   const from = (old && old.invFrom) || regionOfPlace(placeId), sg = mySigs(), sig = (old && old.invSig) || sg.primary;
   const sigs = sg.list.includes(sig) ? sg.list : [sig].concat(sg.list);
   const opt = (v, t, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>';
-  const v = k => esc(old && old[k] ? old[k] : ''), open = old && (old.billAddr || old.billGst || old.billContact || old.billPhone || old.billEmail || old.disc || old.ship);
+  const v = k => esc(old && old[k] ? old[k] : ''), open = old && (old.buyer || old.status === 'pending' || old.billAddr || old.billGst || old.billContact || old.billPhone || old.billEmail || old.disc || old.ship);
   return '<details class="invd"' + (open ? ' open' : '') + '><summary>Invoice details <small style="font-weight:400;color:var(--muted)">(optional)</small></summary>' +
-    '<div class="sm" style="color:var(--muted);margin-bottom:6px">The buyer’s name above is who the invoice is billed to.</div>' +
+    buyerField(old) +
     '<label class="f"><span>Address</span><input class="in" name="billAddr" maxlength="200" value="' + v('billAddr') + '"></label>' +
     '<div class="two"><label class="f"><span>GST no.</span><input class="in" name="billGst" maxlength="20" value="' + v('billGst') + '"></label>' +
     '<label class="f"><span>Email</span><input class="in" name="billEmail" type="email" maxlength="80" value="' + v('billEmail') + '"></label></div>' +

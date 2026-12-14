@@ -127,10 +127,9 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.click('.modal .chips >> text=UPI'); await pg.click('.modal >> text=Still to be paid');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('a pending sale needs a name', await pg.isVisible('.modal .err'));
+    ok('Still to be paid opens Invoice details, Buyer\u2019s name first and needed', await pg.evaluate(() => { const d = document.querySelector('.modal details.invd'); return d.open && d.querySelector('input').name === 'buyer' && /buyer\u2019s name needed/.test(d.querySelector('summary').textContent); }));
     await pg.fill('.modal [name=buyer]', 'Ramesh');
-    // invoice details (folded until opened)
-    ok('invoice details start folded', await pg.evaluate(() => !document.querySelector('.modal details.invd').open));
-    await pg.tap('.modal details.invd summary'); await pg.fill('.modal [name=billAddr]', 'ISKCON Gifts, Kondhwa Budruk, Pune 411048'); await pg.fill('.modal [name=billGst]', '27AAATI0017P5ZJ');
+    await pg.fill('.modal [name=billAddr]', 'ISKCON Gifts, Kondhwa Budruk, Pune 411048'); await pg.fill('.modal [name=billGst]', '27AAATI0017P5ZJ');
     await pg.fill('.modal [name=billContact]', 'Krishnakatha Das'); await pg.fill('.modal [name=billPhone]', '09689880781'); await pg.fill('.modal [name=disc]', '25'); await pg.fill('.modal [name=ship]', '40');
     ok('the sale total takes off the discount and adds the courier', await pg.evaluate(() => { const want = Math.round((D.books.B2.price * 1 + D.books.B3.price * 3) * 75) / 100 + 40; return document.querySelector('#saleTotal').textContent.replace(/[^\d.]/g, '') == want; }));
     ok('the sale picks its region\u2019s invoice details and my signature', await pg.evaluate(() => document.querySelector('.modal [name=invFrom]').value === 'R1' && document.querySelector('.modal [name=invSig]').value === mySigs().primary && document.querySelector('.modal [name=invFrom] option[value=all]').textContent === 'All regions (default)'));
@@ -173,7 +172,8 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     // Repeat customers: the buyer's name suggests earlier buyers and fills in their details (nothing extra saved)
     await pg.evaluate(() => location.hash = '#/event/E1'); await wait(300);
     await pg.click('.card [data-act=sell][data-book=B1]'); await wait(200);
-    await pg.tap('.modal [name=buyer]'); await pg.type('.modal [name=buyer]', 'rAm');
+    ok('a paid sale keeps Invoice details folded', await pg.evaluate(() => !document.querySelector('.modal details.invd').open && /optional/.test(document.querySelector('.modal details.invd summary').textContent)));
+    await pg.tap('.modal details.invd summary'); await pg.tap('.modal [name=buyer]'); await pg.type('.modal [name=buyer]', 'rAm');
     ok('typing a buyer’s name suggests earlier customers', await pg.isVisible('.modal .bsug .pp-row >> text=Ramesh'));
     ok('390px: the suggestions fit', await fits(pg));
     await pg.screenshot({ path: path.join(OUT, 'p-buyer-suggest.png') });
