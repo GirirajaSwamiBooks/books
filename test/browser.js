@@ -441,6 +441,22 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       ok('…and what it prints is fixed from then on', await pg.evaluate(() => { const o = invSnapOf(D.saleById.S1); return !!o && /SOUTH INDIA BOOK TRUST|SRI GIRIRAJ/.test(o.s) && o.g === mySigs().primary; }), await pg.evaluate(() => D.saleById.S1.invSnap + ' | ' + mySigs().primary + ' | sig=' + D.saleById.S1.invSig + ' | ' + JSON.stringify(myInv()) + ' | ' + S.me.login));
       await pg.click('.modal [data-act=invEdit]'); await wait(400);
       ok('Edit opens the sale with its invoice details filled in', await pg.evaluate(() => { const m = document.querySelector('.modal'); return /Edit Sale/.test(m.querySelector('h3').textContent) && m.querySelector('details.invd').open && document.querySelectorAll('.modal').length === 1; }));
+      // Saving asks: an error fix (same invoice) or a transaction update (a new invoice, -A)
+      const was = await pg.evaluate(() => D.saleById.S1.inv);
+      await pg.fill('.modal [name=q_0]', '1'); await pg.click('.modal .ok'); await wait(300);
+      ok('saving an invoiced sale asks: error or transaction update', await pg.isVisible('.modal >> text=I was editing an error, please change the original invoice.') && await pg.isVisible('.modal >> text=I was updating a transaction, please create a new invoice.'));
+      await pg.screenshot({ path: path.join(OUT, 'edit-kind.png') });
+      await pg.click('.modal [data-k=update]'); await wait(700);
+      ok('…a transaction update makes ' + was + '-A and keeps ' + was, await pg.evaluate(w => D.saleById.S1.inv === w + '-A' && invHistOf(D.saleById.S1)[0].inv === w && !document.querySelector('.modal'), was));
+      await pg.click('.row:has([data-id=S1]) [data-act=invoice]'); await pg.waitForSelector('.modal .invprev .inv', { timeout: 10000 }); await wait(300);
+      ok('…its invoice shows the original and the correction', await pg.evaluate(w => { const t = document.querySelector('.modal .invprev').textContent; return t.includes('Original: Invoice ' + w) && /Update: Invoice .*-A.*Returned 1 × /.test(t) && t.includes('Updated transaction'); }, was));
+      ok('…and lists both versions', await pg.evaluate(() => document.querySelectorAll('.modal [data-act=invVer]').length === 2));
+      ok('390px: the updated invoice preview fits', await fits(pg));
+      await (await pg.$('.modal .invprev .inv')).screenshot({ path: path.join(OUT, 'invoice-update.png') });
+      await pg.click('.modal [data-act=invVer][data-v="0"]'); await wait(500);
+      ok('…the original opens exactly as it was', await pg.evaluate(w => { const t = document.querySelector('.modal .invprev').textContent; return t.includes(w) && !t.includes('Original transaction') && !document.querySelector('.modal [data-act=invEdit]'); }, was));
+      const [dl3] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), pg.click('.modal [data-act=invDownload]')]);
+      ok('…and downloads under its own number', dl3.suggestedFilename() === was + '.pdf');
       await pg.click('.modal .cancel'); await wait(200);
     }
     // ---- the practice space ----

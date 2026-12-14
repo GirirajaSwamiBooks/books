@@ -281,8 +281,14 @@ textarea.in{min-height:90px;resize:vertical}
 .invprev{overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#fff}
 .invprev .inv{transform-origin:0 0}
 .invbtns{margin:0 0 10px}
+.inv .ihist .ib{line-height:1.5}
+.inv .iupd{font-weight:700;margin:0 0 4px}
+.ekind{display:grid;gap:10px}
+.ekind .btn{display:block;text-align:left;white-space:normal;height:auto;padding:10px 14px;line-height:1.35}
+.ekind small{display:block;font-weight:400;opacity:.8;margin-top:3px}
+.invvers{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:14px}
 #roBar{background:#fff4d6;border-bottom:1px solid var(--line);color:#6b4a00;text-align:center;padding:6px 12px;font-size:14px}
-html.ro .btn[data-act]:not([data-act=showMore]):not([data-act=logMore]):not([data-act=reloadLog]):not([data-act=invoice]):not([data-act=invDownload]):not([data-act=expCsv]):not([data-act=salesCsv]):not([data-act=logTog]),
+html.ro .btn[data-act]:not([data-act=showMore]):not([data-act=logMore]):not([data-act=reloadLog]):not([data-act=invoice]):not([data-act=invDownload]):not([data-act=invVer]):not([data-act=expCsv]):not([data-act=salesCsv]):not([data-act=logTog]),
 html.ro [data-nav=people], html.ro main form button[type=submit], html.ro main form .btns, html.ro .card[data-act]{display:none!important}
 .invcmp h4{margin:8px 0 6px;font-size:15px}
 .invcmp .lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
@@ -500,7 +506,7 @@ async function call(action, data, quiet){
 }
 // Read only (People › Access): sees everything, changes nothing. The server refuses changes too.
 const RO = () => !!(S && S.me && S.me.access === 'readonly');
-const RO_OK = { showMore: 1, logTog: 1, logMore: 1, reloadLog: 1, invoice: 1, invDownload: 1, custStatement: 1, stmtDownload: 1, expCsv: 1, salesCsv: 1, expPlace: 1 };
+const RO_OK = { showMore: 1, logTog: 1, logMore: 1, reloadLog: 1, invoice: 1, invDownload: 1, invVer: 1, custStatement: 1, stmtDownload: 1, expCsv: 1, salesCsv: 1, expPlace: 1 };
 function roBar(){
   document.documentElement.classList.toggle('ro', RO());
   let bar = $('#roBar');
@@ -524,7 +530,7 @@ function derive(){
     let g = D.saleById[s.id];
     s.ship = Number(s.ship) || 0;
     if (!g) { g = D.saleById[s.id] = { id: s.id, when: s.when, place: s.place, pay: s.pay, status: s.status, buyer: s.buyer, note: s.note, by: s.by, paidOn: s.paidOn, lines: [], total: s.ship,
-      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship, invFrom: s.invFrom || '', invSig: s.invSig || '', invReg: s.invReg || '', invSnap: s.invSnap || '' }; D.sales.push(g); }
+      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship, invFrom: s.invFrom || '', invSig: s.invSig || '', invReg: s.invReg || '', invHist: s.invHist || '', invSnap: s.invSnap || '' }; D.sales.push(g); }
     g.lines.push(s); g.total += s.amount;
   });
   D.sales.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : (b.id.slice(1) - a.id.slice(1)));
@@ -1269,7 +1275,9 @@ function saleModal(placeId, opts){
       const pay = (form.querySelector('[name=pay]:checked') || {}).value;
       const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billPhone: val(form, 'billPhone'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), ship: val(form, 'ship'), invFrom: val(form, 'invFrom'), invSig: val(form, 'invSig'), invInto: form.elements.invInto && form.elements.invInto.checked && !form.elements.invInto.disabled ? val(form, 'invFrom') : '' };
       if (mySigs().none && inv.invSig === mySigs().primary) inv.invSig = '';   // no signatures of my own yet: follow Settings
-      const keep = old && old.invSnap && inv.invFrom === (old.invFrom || regionOfPlace(old.place)) && (inv.invSig || '') === (old.invSig || '');
+      // A sale with an invoice: was this fixing an error (same invoice) or updating the transaction (a new one, 3-A)?
+      if (old && old.inv && INVOICES) { inv.invMode = await editKind(old); if (!inv.invMode) throw new Error('Not saved yet. Choose how to save it, or press Cancel.'); }
+      const keep = inv.invMode !== 'update' && old && old.invSnap && inv.invFrom === (old.invFrom || regionOfPlace(old.place)) && (inv.invSig || '') === (old.invSig || '');
       inv.invSnap = keep ? old.invSnap : makeSnap(inv.invFrom, inv.invSig);
       const j = await call('sell', Object.assign({ id: old ? old.id : '', place: placeId, lines: ls, pay, status, buyer: val(form, 'buyer'), note: val(form, 'note') }, inv));
       const sale = D.saleById[j.id];
@@ -1449,6 +1457,49 @@ function makeSnap(from, sig){
   const g = String(sig || '').trim() || mySigs().primary, c = sigContact(g);
   return JSON.stringify({ s: d.invSeller || '', b: d.invBank || '', g, gm: c.m, ge: c.e, d: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10) });
 }
+// The Save pop-up for a sale with an invoice: 'error' (change the invoice) or 'update' (a new one); null = not now.
+function editKind(old){
+  const next = invNext(old.inv);
+  return new Promise(res => {
+    const ov = modal('Save the changes', '<p style="margin-top:0">Invoice <b>' + esc(old.inv) + '</b> was made for this sale.</p>' +
+      '<div class="ekind"><button type="button" class="btn" data-k="error">I was editing an error, please change the original invoice.<small>' + esc(old.inv) + ' is corrected.</small></button>' +
+      '<button type="button" class="btn gold" data-k="update">I was updating a transaction, please create a new invoice.<small>' + esc(old.inv) + ' stays as it was; the new one is ' + esc(next) + '.</small></button></div>', { ok: false });
+    let done = false; const fin = v => { if (done) return; done = true; res(v); };
+    ov.addEventListener('click', e => { const k = e.target.closest('[data-k]'); if (k) { fin(k.dataset.k); $('.x', ov).click(); } });
+    $('.x', ov).addEventListener('click', () => fin(null)); $('.cancel', ov).addEventListener('click', () => fin(null));
+  });
+}
+// The next lettered number: Vrindavan 3 → 3-A → 3-B … Z → AA.
+function invNext(inv){
+  const m = /^(.*?)(?:-([A-Z]+))?$/.exec(inv || ''), n = (m[2] || '').split('').reduce((t, c) => t * 26 + c.charCodeAt(0) - 64, 0) + 1;
+  let t = '', k = n; while (k > 0) { k--; t = String.fromCharCode(65 + k % 26) + t; k = Math.floor(k / 26); }
+  return m[1] + '-' + t;
+}
+// Earlier versions of an invoice (frozen when the transaction was updated), oldest first.
+function invHistOf(sale){ try { const a = JSON.parse(sale.invHist || '[]'); return Array.isArray(a) ? a : []; } catch (x) { return []; } }
+// An earlier version as a sale, to draw it exactly as it was.
+function invVersion(sale, i){
+  const h = invHistOf(sale), v = h[i];
+  return { id: sale.id, vk: sale.vk, place: sale.place, inv: v.inv, when: v.when, buyer: v.buyer, billAddr: v.billAddr, billGst: v.billGst, billContact: v.billContact, billPhone: v.billPhone, billEmail: v.billEmail,
+    disc: Number(v.disc) || 0, ship: Number(v.ship) || 0, pay: v.pay, status: v.status, paidOn: v.paidOn, invFrom: v.invFrom, invSig: v.invSig, invSnap: v.snap || '', invHist: JSON.stringify(h.slice(0, i)), ver: i,
+    lines: v.lines.map(([book, title, qty, price, amount]) => ({ book, title, qty: Number(qty) || 0, price: Number(price) || 0, amount: Number(amount) || 0 })) };
+}
+// What changed between two versions, in words.
+function invChanges(a, b){
+  const by = v => { const o = {}; v.lines.filter(l => l.book !== 'DONATION').forEach(l => { const k = l.book; o[k] = o[k] || { qty: 0, price: l.price, title: D.books[l.book] ? invTitle(l.book) : l.title || l.book }; o[k].qty += l.qty; o[k].price = l.price; }); return o; };
+  const x = by(a), y = by(b), out = [];
+  Object.keys(Object.assign({}, x, y)).forEach(k => {
+    const p = x[k] || { qty: 0 }, q = y[k] || { qty: 0 }, t = esc((q.title || p.title));
+    if (q.qty < p.qty) out.push('Returned ' + (p.qty - q.qty) + ' \u00d7 ' + t);
+    if (q.qty > p.qty) out.push('Added ' + (q.qty - p.qty) + ' \u00d7 ' + t);
+    if (p.qty && q.qty && p.price !== q.price) out.push('Price of ' + t + ': \u20b9' + money(p.price) + ' \u2192 \u20b9' + money(q.price));
+  });
+  if ((a.disc || 0) !== (b.disc || 0)) out.push('Discount: ' + (a.disc || 0) + '% \u2192 ' + (b.disc || 0) + '%');
+  if ((a.ship || 0) !== (b.ship || 0)) out.push('Courier: \u20b9' + money(a.ship) + ' \u2192 \u20b9' + money(b.ship));
+  return out.length ? out : ['Details changed (no change to books or amounts)'];
+}
+const invTotal = v => v.lines.filter(l => l.book !== 'DONATION').reduce((t, l) => t + l.amount, 0) + (Number(v.ship) || 0);
+const invDateOf = v => { const o = invSnapOf(v); return o && o.d ? o.d : v.when; };
 function invoiceHtml(sale){
   const snap = invSnapOf(sale) || JSON.parse(makeSnap(sale.invFrom || regionOfPlace(sale.place), sale.invSig));
   const st = { invSeller: snap.s, invBank: snap.b }, nl = x => String(x || "").replace(/\r/g, "").replace(/^\s*\n|\n\s*$/g, "").trim().split("\n").map(y => y.trim()).filter((y, i, a) => a.length > 1 || y), seller = nl(st.invSeller), bank = nl(st.invBank);
@@ -1459,16 +1510,23 @@ function invoiceHtml(sale){
   const url = API.replace(/\/api\/?$/, '/verify') + '?i=' + encodeURIComponent(sale.id) + '&k=' + encodeURIComponent(sale.vk || '');
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
   const today = snap.d;
+  // Versions: the original transaction, each update since, then this one.
+  const hist = invHistOf(sale), vers = hist.map((v, i) => invVersion(sale, i)).concat([sale]);
+  const histBox = !hist.length ? '' : '<div class="ibox ihist"><div class="ih">Original transaction and updates</div><div class="ib">' +
+    '<b>Original: Invoice ' + esc(vers[0].inv) + '</b> (' + dotDate(invDateOf(vers[0])) + '): ' + vers[0].lines.filter(l => l.book !== 'DONATION').map(l => l.qty + ' \u00d7 ' + esc(D.books[l.book] ? invTitle(l.book) : l.title || l.book) + ' @ \u20b9' + money(l.price)).join(', ') +
+      (vers[0].disc ? ', ' + vers[0].disc + '% off' : '') + (vers[0].ship ? ', courier \u20b9' + money(vers[0].ship) : '') + '. Total \u20b9' + money(invTotal(vers[0])) + '.' +
+    vers.slice(1).map((v, i) => '<br><b>Update: Invoice ' + esc(v.inv) + '</b> (' + dotDate(v === sale ? today : invDateOf(v)) + '): ' + invChanges(vers[i], v).join('; ') + '. New total \u20b9' + money(invTotal(v)) + '.').join('') + '</div></div>';
   const row = (a, b, c) => '<tr><td>' + a + '</td><td class="r">' + (b || '') + '</td><td class="r">' + c + '</td></tr>';
   return (PRACTICE ? '<div class="iprac">PRACTICE SPACE: NOT A REAL INVOICE</div>' : '') +
-    '<div class="ihead"><h1>SALES INVOICE</h1><table class="ino"><tr><td>Invoice No:</td><td><b>' + esc(sale.inv) + '</b></td></tr><tr><td>Date of Issue:</td><td>' + dotDate(sale.when) + '</td></tr></table>' +
+    '<div class="ihead"><h1>SALES INVOICE</h1><table class="ino"><tr><td>Invoice No:</td><td><b>' + esc(sale.inv) + '</b></td></tr><tr><td>Date of Issue:</td><td>' + dotDate(hist.length ? today : sale.when) + '</td></tr></table>' +
     '<div class="iqr">' + qr.createImgTag(2, 0) + '<small>Scan to check</small></div></div>' +
     '<div class="ibox"><div class="ih">Seller:</div><div class="ib">' + (seller.length ? multi(seller) : '<i>Type the seller’s details in Settings › Invoices.</i>') + '</div></div>' +
     '<div class="ibox"><div class="ih">Bill To / Consignee (Address of Delivery):</div><div class="ib two-col"><div>' + (sale.buyer ? '<b>' + esc(sale.buyer) + '</b>' : '') +
       (sale.billAddr ? '<br>' + esc(sale.billAddr) : '') + (sale.billGst ? '<br>GST No: ' + esc(sale.billGst) : '') + '</div>' +
       '<div><u>Contact Details:</u><br>Contact Person: ' + esc(sale.billContact || '') + '<br>Phone: ' + esc(sale.billPhone || '') + '<br>Email: ' + esc(sale.billEmail || '') + '</div></div></div>' +
+    histBox + (hist.length ? '<div class="iupd">Updated transaction (Invoice ' + esc(sale.inv) + ')</div>' : '') +
     '<table class="igoods"><thead><tr><th>Sr.<br>No.</th><th>Description of Goods</th><th>Qty.</th><th>Unit</th><th>Unit Rate<br>(INR)</th><th>Total<br>(INR)</th></tr></thead><tbody>' +
-      books.map((l, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(invTitle(l.book)) + '</td><td class="c">' + l.qty + '</td><td class="c">Nos.</td><td class="r">' + money(l.price) + '</td><td class="r">' + money(l.qty * l.price) + '</td></tr>').join('') +
+      books.map((l, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(D.books[l.book] ? invTitle(l.book) : l.title || l.book) + '</td><td class="c">' + l.qty + '</td><td class="c">Nos.</td><td class="r">' + money(l.price) + '</td><td class="r">' + money(l.qty * l.price) + '</td></tr>').join('') +
       '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>' +
     '<div class="ibox itot"><table>' + row('Total Basic (INR)', '', money(basic)) +
       (sale.disc || basic !== net ? row('Subtract: Discount', (sale.disc ? sale.disc + ' %' : '') + ' &nbsp; −', money(basic - net)) + row('', '', '<span class="isub">' + money(net) + '</span>') : '') +
@@ -1488,8 +1546,12 @@ function invoiceHtml(sale){
 async function invoiceView(sale){
   if (!sale || !sale.inv) throw new Error('This sale has no invoice number.');
   await loadScript('vendor/qrcode.js');
-  const ov = modal('Invoice ' + esc(sale.inv), '<div class="btns invbtns"><button type="button" class="btn" data-act="invEdit" data-id="' + sale.id + '">\u270E Edit</button>' +
-    '<button type="button" class="btn gold" data-act="invDownload" data-id="' + sale.id + '">\u2B07 Download</button></div>' +
+  // Earlier versions (3, 3-A …) open from the list; only the latest can be edited.
+  const base = D.saleById[sale.id] || sale, hist = invHistOf(base), v = sale.ver === undefined ? '' : String(sale.ver);
+  const vers = hist.length ? '<div class="invvers">Versions: ' + hist.map((h, i) => '<button type="button" class="btn sm' + (v === String(i) ? ' gold' : '') + '" data-act="invVer" data-id="' + base.id + '" data-v="' + i + '">' + esc(h.inv) + '</button>').join('') +
+    '<button type="button" class="btn sm' + (v === '' ? ' gold' : '') + '" data-act="invVer" data-id="' + base.id + '" data-v="">' + esc(base.inv) + ' (latest)</button></div>' : '';
+  const ov = modal('Invoice ' + esc(sale.inv), vers + '<div class="btns invbtns">' + (v === '' ? '<button type="button" class="btn" data-act="invEdit" data-id="' + sale.id + '">\u270E Edit</button>' : '') +
+    '<button type="button" class="btn gold" data-act="invDownload" data-id="' + sale.id + '" data-v="' + v + '">\u2B07 Download</button></div>' +
     '<div class="invprev"><div class="inv">' + invoiceHtml(sale) + '</div></div>', { wide: true, ok: false });
   $('.cancel', ov).textContent = 'Close';
   const fit = () => { const box = $('.invprev', ov), inv = $('.inv', box); if (!box.isConnected) return removeEventListener('resize', fit);
@@ -1669,7 +1731,8 @@ document.addEventListener('click', async e => {
       }
       case 'custStatement': return statementView();
       case 'stmtDownload': return await statementPdf();
-      case 'invDownload': return await invoicePdf(D.saleById[id]);
+      case 'invDownload': return await invoicePdf(b.dataset.v ? invVersion(D.saleById[id], Number(b.dataset.v)) : D.saleById[id]);
+      case 'invVer': { $$('#modals .ov').forEach(o => o.querySelector('.x').click()); return await invoiceView(b.dataset.v ? invVersion(D.saleById[id], Number(b.dataset.v)) : D.saleById[id]); }
       case 'invEdit': {
         $$('#modals .ov').forEach(o => o.querySelector('.x').click());
         const s = D.saleById[id]; saleModal(s.place, { sale: s, openInvoice: true }); return;

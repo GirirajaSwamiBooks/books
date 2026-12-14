@@ -390,6 +390,18 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('…someone else can\u2019t use them', !A2('saveInvoiceDetails', { region: cs.id, details: { invSeller: 'X', invBank: 'Y' } }).ok);
   A('deleteCustomInvoice', { id: cs.id });
   ok('…and deleted', !(JSON.parse(me()).c || {})[cs.id]);
+  // Invoice versions: a transaction update freezes the invoice and makes 3-A, then 3-B; an error fix keeps the number.
+  const v0 = A('sell', { place: RV, lines: [{ book: B1, qty: 3, price: 350 }], pay: 'Cash', status: 'paid', buyer: 'Temple' });
+  const base = v0.inv, sv = () => A('state').state.sales.filter(x => x.id === v0.id)[0];
+  const e1 = A('sell', { id: v0.id, place: RV, lines: [{ book: B1, qty: 3, price: 340 }], pay: 'Cash', status: 'paid', buyer: 'Temple', invMode: 'error' });
+  ok('an error fix keeps the invoice number', e1.inv === base && !sv().invHist);
+  const u1 = A('sell', { id: v0.id, place: RV, lines: [{ book: B1, qty: 2, price: 340 }], pay: 'Cash', status: 'paid', buyer: 'Temple', invMode: 'update' });
+  const h1 = JSON.parse(sv().invHist);
+  ok('a transaction update makes ' + base + '-A and freezes ' + base, u1.inv === base + '-A' && h1.length === 1 && h1[0].inv === base && h1[0].lines[0][2] === 3 && h1[0].lines[0][3] === 340);
+  const u2 = A('sell', { id: v0.id, place: RV, lines: [{ book: B1, qty: 1, price: 340 }], pay: 'Cash', status: 'paid', buyer: 'Temple', invMode: 'update' });
+  ok('…then -B, keeping both earlier ones', u2.inv === base + '-B' && JSON.parse(sv().invHist).map(v => v.inv).join() === base + ',' + base + '-A');
+  ok('…the check page lists the earlier versions', ask({ action: 'verifyInvoice', id: v0.id, k: sv().vk }).earlier.join() === base + ',' + base + '-A');
+  ok('…and numbering in the region carries on', /^Vrindavan \d+$/.test(A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid' }).inv) && A('state').state.sales.filter(x => x.invN === sv().invN && x.invReg === sv().invReg).length === 1);
   // An older own row ({ invSeller, invBank, invSigner }) still reads.
   db.exec("UPDATE rec SET data = json_set(data, '$.value', ?) WHERE tab = 'Settings' AND json_extract(data, '$.key') = 'inv:gita@gmail.com'", JSON.stringify({ invSeller: 'OLD', invBank: 'B', invSigner: 'Old Sig' }));
   A('saveMySignatures', { signers: ['Old Sig', 'New Sig'], primary: 0 });

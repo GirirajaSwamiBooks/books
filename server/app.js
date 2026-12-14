@@ -33,7 +33,9 @@ export var TABS = {
                   // Whose invoice details it prints (a region id, or 'all' for the default) and the signature.
                   ['invFrom','Invoice details from'],['invSig','Signed by'],
                   // What the invoice prints, fixed when first made (JSON: seller, bank, signature, day signed).
-                  ['invSnap','Invoice as made']],
+                  ['invSnap','Invoice as made'],
+                  // Earlier versions of this invoice, frozen (JSON list): a transaction update makes 3-A, 3-B…
+                  ['invHist','Earlier invoice versions']],
   'Expenses':    [['id','Expense ID'],['date','Date'],['place','Place ID'],['placeName','Place'],['cat','Category'],['desc','Description'],
                   ['amount','Amount (₹)'],['paidBy','Paid by'],['note','Note'],['by','Recorded by'],['when','Recorded'],['deleted','Deleted']],
   'Activity Log':[['id','Entry ID'],['when','When'],['by','By'],['what','What happened'],['key','Record'],['undo','How to undo'],
@@ -465,14 +467,23 @@ var ACTIONS = {
     var paidOn = status === 'paid' ? (old.length && old[0].paidOn ? old[0].paidOn : now_()) : '';
     // The invoice: a sale of books gets the next number in its region (worked out by counting,
     // so it costs no extra write) and keeps it through edits. Numbers are never reused.
-    var inv = pick_(old.length ? old[0] : {}, ['inv', 'invReg', 'invN', 'vk']);
+    var inv = pick_(old.length ? old[0] : {}, ['inv', 'invReg', 'invN', 'vk', 'invHist']);
+    // "I was updating a transaction, please create a new invoice": the invoice as it was is frozen
+    // into invHist and this one becomes 3-A (then 3-B…). An error fix keeps the number and changes it.
+    var update = r.invMode === 'update' && old.length && old[0].inv;
+    if (update) {
+      var hist = []; try { hist = JSON.parse(old[0].invHist || '[]') || []; } catch (x) { hist = []; }
+      hist.push(freezeInv_(old));
+      inv.invHist = JSON.stringify(hist);
+      inv.inv = String(old[0].inv).replace(/-[A-Z]+$/, '') + '-' + letters_(hist.length);
+    }
     if (!inv.inv && invoicesOn_() && lines.some(function (l) { return l.book !== 'DONATION'; })) {
       // "This invoice should be a part of <region>'s records": numbered in that region instead.
       var into = r.invInto && r.invInto === r.invFrom && one_('Regions', String(r.invInto)) ? String(r.invInto) : place.id;
       inv = nextInvoice_(into);
     }
     var bill = { billAddr: clip_(r.billAddr, 200), billGst: clip_(r.billGst, 20), billContact: clip_(r.billContact, 80), billPhone: clip_(r.billPhone, 30), billEmail: clip_(r.billEmail, 80),
-      disc: disc || '', ship: ship || '', invFrom: clip_(r.invFrom, 20), invSig: clip_(r.invSig, 80), invSnap: snap_(r.invSnap, old) };
+      disc: disc || '', ship: ship || '', invFrom: clip_(r.invFrom, 20), invSig: clip_(r.invSig, 80), invSnap: update ? snap_(r.invSnap) || (old[0].invSnap || '') : snap_(r.invSnap, old) };
     // An edit rewrites the sale's rows in place (bottom up so row numbers stay right).
     old.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
     var total = ship;
@@ -514,7 +525,8 @@ var ACTIONS = {
     if (!first || !first.vk || String(r.k || '') !== first.vk) return { ok: false, error: 'No invoice matches this code.' };
     var books = lines.filter(function (s) { return s.book !== 'DONATION'; });
     var total = num_(books.reduce(function (t, s) { return t + num_(s.amount); }, 0) + num_(first.ship));
-    return { ok: true, inv: first.inv, when: first.when, buyer: first.buyer, copies: books.reduce(function (t, s) { return t + num_(s.qty); }, 0),
+    var vers = []; try { vers = (JSON.parse(first.invHist || '[]') || []).map(function (v) { return v.inv; }); } catch (x) {}
+    return { ok: true, inv: first.inv, earlier: vers, when: first.when, buyer: first.buyer, copies: books.reduce(function (t, s) { return t + num_(s.qty); }, 0),
       total: total, cancelled: first.deleted === 'yes', pending: first.status === 'pending', seller: String((snapOf_(first) || {}).s || sharedInv_(first.invFrom || first.invReg).invSeller || '').trim().split('\n')[0].trim() };
   },
   markPaid: function (r) {
@@ -561,7 +573,7 @@ var BOOK_FIELDS = ['title', 'lang', 'price', 'active'];
 var PLACE_FIELDS = { Regions: ['name', 'closed'], Events: ['name', 'region', 'start', 'end', 'closed'] };
 var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy', 'note'];
 var PAID_FIELDS = ['status', 'pay', 'paidOn'];
-var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship', 'invFrom', 'invSig', 'invSnap'];
+var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship', 'invFrom', 'invSig', 'invSnap', 'invHist'];
 var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS);
 var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense', invSeller: 'invoice seller details', invBank: 'invoice bank details', invSigner: 'invoice signature' };
 
@@ -956,6 +968,16 @@ function snap_(v, old) {
 }
 // What a set of invoice details is called: 'all regions' or a region's name ('' if gone).
 function invWhere_(reg) { if (reg === 'all') return 'all regions'; var g = find_('Regions', reg); return g ? g.name : ''; }
+// A, B, … Z, AA, AB … for the 1st, 2nd … update of an invoice.
+function letters_(n) { var t = ''; while (n > 0) { n--; t = String.fromCharCode(65 + n % 26) + t; n = Math.floor(n / 26); } return t; }
+// An invoice exactly as it stands (the sale's rows), to keep when a transaction is updated.
+function freezeInv_(rows) {
+  var f = rows[0];
+  return { inv: f.inv, at: now_(), when: f.when, snap: f.invSnap || '', buyer: f.buyer || '', billAddr: f.billAddr || '', billGst: f.billGst || '', billContact: f.billContact || '',
+    billPhone: f.billPhone || '', billEmail: f.billEmail || '', disc: num_(f.disc), ship: num_(f.ship), pay: f.pay || '', status: f.status || '', paidOn: f.paidOn || '',
+    invFrom: f.invFrom || '', invSig: f.invSig || '',
+    lines: rows.map(function (x) { return [x.book, x.title, num_(x.qty), num_(x.price), num_(x.amount)]; }) };
+}
 function snapOf_(sale) { try { return JSON.parse(sale.invSnap || 'null'); } catch (x) { return null; } }
 function myInvKey_(me) { return 'inv:' + String(me.login || '').toLowerCase(); }
 /* One person's own invoice row: { d: default details, r: { regionId: details }, sig: [names], p: primary }.
