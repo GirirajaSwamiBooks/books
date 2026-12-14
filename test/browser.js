@@ -350,8 +350,12 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.fill('#sigRows .sigrow:nth-child(1) [name=sig]', 'Radhapadadhuli Dasi');
     await pg.click('[data-act=sigAdd]'); await pg.fill('#sigRows .sigrow:nth-child(2) [name=sig]', 'R. P. Dasi');
     await pg.click('[data-act=sigAdd]'); await pg.fill('#sigRows .sigrow:nth-child(3) [name=sig]', 'Gone Soon'); await pg.click('#sigRows .sigrow:nth-child(3) [data-act=sigDel]');
+    ok('my login signature starts with my login email', await pg.evaluate(() => document.querySelector('#sigRows .sigrow:nth-child(1) [name=sigE]').value === S.me.login));
+    await pg.fill('#sigRows .sigrow:nth-child(1) [name=sigM]', '+91 98765 43210'); await pg.fill('#sigRows .sigrow:nth-child(1) [name=sigE]', 'rpd@example.org');
     await pg.check('#sigRows .sigrow:nth-child(1) [name=sigPrimary]');
     await pg.click('text=Save my signatures'); await wait(400);
+    ok('a signature keeps the seller\u2019s mobile and email', await pg.evaluate(() => { const c = sigContact('Radhapadadhuli Dasi'); return c.m === '+91 98765 43210' && c.e === 'rpd@example.org'; }));
+    for (const w of [390, 1280]) { await pg.setViewportSize({ width: w, height: 900 }); await wait(150); ok('signatures fit at ' + w + 'px', await fits(pg)); await (await pg.$('#sigForm')).screenshot({ path: path.join(OUT, 'sig-contacts-' + w + '.png') }); }
     ok('several signatures save, one of them primary', await pg.evaluate(() => { const m = myInv(); return m.sig.join('|') === 'Radhapadadhuli Dasi|R. P. Dasi' && mySigs().primary === 'Radhapadadhuli Dasi'; }));
     await pg.check('#sigRows .sigrow:nth-child(2) [name=sigPrimary]'); await pg.click('text=Save my signatures'); await wait(400);
     ok('…and the primary can change', await pg.evaluate(() => mySigs().primary === 'R. P. Dasi' && document.querySelector('#sigRows .sigrow:nth-child(2) [name=sigPrimary]').checked));
@@ -370,6 +374,8 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('blank lines typed in Settings show on the invoice', await pg.evaluate(() => { const s = D.sales.find(x => x.inv), keep = S.settings['invr:R1'];
       S.settings['invr:R1'] = JSON.stringify({ invSeller: 'TRUST\nHouse 1\n\nContact: x', invBank: 'Bank\n\nIFSC' }); const h = invoiceHtml(s); S.settings['invr:R1'] = keep;
       return /House 1<br><br>Contact: x/.test(h) && /Bank<br><br>IFSC/.test(h); }));
+    ok('the invoice prints the signer\u2019s mobile and email, and no Receiver\u2019s Signature', await pg.evaluate(() => { const s = Object.assign({}, D.sales.find(x => x.inv), { invSnap: '', invSig: 'Radhapadadhuli Dasi' }); const h = invoiceHtml(s);
+      return /Mobile: \+91 98765 43210<br>Email: rpd@example.org/.test(h) && !/Receiver’s Signature/.test(h); }));
     ok('an invoice once made doesn\u2019t change when Settings or the person change', await pg.evaluate(() => { const s = Object.assign({}, D.sales.find(x => x.inv)); s.invSnap = makeSnap('R1', 'First Maker');
       const keep = S.settings['invr:R1']; S.settings['invr:R1'] = JSON.stringify({ invSeller: 'SOMEONE ELSE', invBank: 'x' }); const h = invoiceHtml(s); S.settings['invr:R1'] = keep;
       return /SOUTH INDIA BOOK TRUST/.test(h) && !/SOMEONE ELSE/.test(h) && /Signed digitally by First Maker/.test(h); }));
@@ -386,6 +392,22 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('…and the sale can use them', await pg.evaluate(() => { const id = Object.keys(myInv().c)[0]; return /GITA\u2019S OWN SELLER/.test(invoiceHtml(Object.assign({}, D.sales.find(x => x.inv), { invSnap: '', invFrom: id }))); }));
     await pg.click('[data-act=invNameDel]'); await wait(200); await pg.click('.modal .ok'); await wait(500);
     ok('…and can be deleted', await pg.evaluate(() => !Object.keys(myInv().c).length && document.querySelector('#invForm [name=invRegion]').value === 'all'));
+    // Access: the People page, and what Read only sees
+    await pg.evaluate(() => location.hash = '#/people'); await wait(300);
+    ok('People shows each person\u2019s access', await pg.evaluate(() => [...document.querySelectorAll('select.acc')].length === S.people.length && document.querySelector('select.acc').value === 'universal'));
+    ok('390px/1280px: people page fits', await fits(pg));
+    await pg.click('[data-act=addPerson]'); await wait(200);
+    ok('adding a person asks for their access (Read only first)', await pg.evaluate(() => document.querySelector('.modal [name=access]').value === 'readonly'));
+    await pg.fill('.modal [name=name]', 'Reader'); await pg.fill('.modal [name=email]', 'reader@example.org'); await pg.click('.modal .ok'); await wait(500);
+    ok('…and they are added read only', await pg.evaluate(() => S.people.find(p => p.login === 'reader@example.org').access === 'readonly'));
+    await pg.evaluate(() => { const x = document.querySelector('select.acc[data-login="reader@example.org"]'); x.value = 'universal'; x.dispatchEvent(new Event('change', { bubbles: true })); }); await wait(500);
+    ok('a Universal person can change someone\u2019s access', await pg.evaluate(() => S.people.find(p => p.login === 'reader@example.org').access === 'universal'));
+    await pg.screenshot({ path: path.join(OUT, 'people-access.png') });
+    await pg.evaluate(() => { S.me.access = 'readonly'; roBar(); location.hash = '#/event/E1'; }); await wait(400);
+    ok('Read only: a note says so, and the change buttons are gone', await pg.evaluate(() => !!document.querySelector('#roBar') && ![...document.querySelectorAll('.btn[data-act=sell], [data-act=addExpense], [data-act=stock], [data-act=editSale]')].some(x => x.offsetParent) && [...document.querySelectorAll('[data-act=invoice]')].some(x => x.offsetParent)));
+    await pg.screenshot({ path: path.join(OUT, 'readonly-event.png') });
+    ok('Read only: no People page', await pg.evaluate(() => { const l = document.querySelector('[data-nav=people]'); location.hash = '#/people'; return !l.offsetParent; }) && await (async () => { await wait(300); return !(await pg.isVisible('select.acc')); })());
+    await pg.evaluate(() => { S.me.access = 'universal'; roBar(); location.hash = '#/settings'; }); await wait(400);
     // Someone else changes everyone's details for a region where I keep my own: I'm asked to review
     await pg.evaluate(() => { S.settings['inv:gita@gmail.com'] = JSON.stringify(Object.assign(JSON.parse(S.settings['inv:gita@gmail.com'] || '{}'), { r: { R1: { invSeller: 'MY OWN SOUTH\nDetails', invBank: 'My bank' } } }));
       S.settings['invr:R1'] = JSON.stringify({ invSeller: 'NEW SOUTH TRUST\nChennai', invBank: 'Indian Bank', by: 'Madhu', login: 'madhu@x.org', at: '2099-01-01 10:00' }); invCheck(); }); await wait(300);

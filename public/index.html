@@ -281,6 +281,9 @@ textarea.in{min-height:90px;resize:vertical}
 .invprev{overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#fff}
 .invprev .inv{transform-origin:0 0}
 .invbtns{margin:0 0 10px}
+#roBar{background:#fff4d6;border-bottom:1px solid var(--line);color:#6b4a00;text-align:center;padding:6px 12px;font-size:14px}
+html.ro .btn[data-act]:not([data-act=showMore]):not([data-act=logMore]):not([data-act=reloadLog]):not([data-act=invoice]):not([data-act=invDownload]):not([data-act=expCsv]):not([data-act=salesCsv]):not([data-act=logTog]),
+html.ro [data-nav=people], html.ro main form button[type=submit], html.ro main form .btns, html.ro .card[data-act]{display:none!important}
 .invcmp h4{margin:8px 0 6px;font-size:15px}
 .invcmp .lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
 .invcmp .txt{white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;min-height:40px;font-size:14px;overflow-wrap:anywhere}
@@ -315,7 +318,10 @@ details.invd{margin-top:10px;border:1px solid var(--line);border-radius:10px;pad
 .invwho{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 #sigForm{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .sigh{margin:0 0 6px;font-size:16px}
-.sigrow{display:grid;grid-template-columns:auto 1fr var(--ctl);gap:8px;align-items:center;margin-bottom:8px}
+.acc{width:auto;max-width:150px}
+.sigrow{display:grid;grid-template-columns:auto 1fr var(--ctl);gap:8px;align-items:center;margin-bottom:14px}
+.sigrow .sigm{grid-column:2/4;grid-row:2}.sigrow .sige{grid-column:2/4;grid-row:3}
+@media (min-width:700px){.sigrow{grid-template-columns:auto 2fr 1.2fr 2fr var(--ctl)}.sigrow .sigm{grid-column:3;grid-row:1}.sigrow .sige{grid-column:4;grid-row:1}.sigrow [data-act=sigDel]{grid-column:5;grid-row:1}}
 .sigrow .btn{width:var(--ctl);height:var(--ctl);padding:0}
 .invinto{display:flex;gap:8px;align-items:flex-start;margin:2px 0 6px;cursor:pointer}
 .invinto input{margin-top:3px}
@@ -492,7 +498,16 @@ async function call(action, data, quiet){
     if (!quiet) { busy--; if (!busy) setStatus('', 'Up to date · ' + nowHM()); }
   }
 }
-function take(st){ S = st; LOGSTALE = true; derive(); render(); if (INVOICES) setTimeout(invCheck, 800); }
+// Read only (People › Access): sees everything, changes nothing. The server refuses changes too.
+const RO = () => !!(S && S.me && S.me.access === 'readonly');
+const RO_OK = { showMore: 1, logTog: 1, logMore: 1, reloadLog: 1, invoice: 1, invDownload: 1, custStatement: 1, stmtDownload: 1, expCsv: 1, salesCsv: 1, expPlace: 1 };
+function roBar(){
+  document.documentElement.classList.toggle('ro', RO());
+  let bar = $('#roBar');
+  if (RO() && !bar) { bar = document.createElement('div'); bar.id = 'roBar'; bar.textContent = 'Read only: you can look at everything, but not change anything.'; $('#main').before(bar); }
+  if (!RO() && bar) bar.parentNode.removeChild(bar);
+}
+function take(st){ S = st; LOGSTALE = true; derive(); roBar(); render(); if (INVOICES) setTimeout(invCheck, 800); }
 
 /* ---------- working things out ---------- */
 function derive(){
@@ -574,6 +589,7 @@ function render(){
   const m = $('#main');
   const keep = window.scrollY;
   const pages = { home: pgHome, region: pgPlace, event: pgPlace, books: pgBooks, expenses: pgExpenses, customers: pgCustomers, people: pgPeople, log: pgLog, settings: pgSettings };
+  if (RO()) delete pages.people;   // read only: no People page
   m.innerHTML = (pages[r.page] || pgHome)(place);
   window.scrollTo(0, keep);
   if (r.page === 'log' && (!LOG || LOGSTALE)) loadLog();
@@ -975,8 +991,9 @@ async function statementPdf(){
 function pgPeople(){
   const body = '<div class="rows">' + S.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p =>
     '<div class="row"><div class="main"><b>' + esc(p.name) + '</b>' + (p.login === S.me.login ? ' <span class="tag">you</span>' : '') + '<div class="sm">' + esc(p.login) + '</div></div>' +
+    ('<select class="in acc" data-login="' + esc(p.login) + '" aria-label="Access"><option value="universal"' + (p.access !== 'readonly' ? ' selected' : '') + '>Universal</option><option value="readonly"' + (p.access === 'readonly' ? ' selected' : '') + '>Read only</option></select>') +
     (p.login === S.me.login ? '' : '<button class="btn red sm" data-act="removePerson" data-id="' + esc(p.login) + '">Remove</button>') + '</div>').join('') + '</div>' +
-    '<p style="color:var(--muted);font-size:13px;margin:12px 0 0">Everyone on this list signs in with their own Google account and can do everything in the app. Removing someone stops them signing in; everything they recorded stays.</p>';
+    '<p style="color:var(--muted);font-size:13px;margin:12px 0 0">Everyone on this list signs in with their own Google account. <b>Universal</b> can do everything, including who may do what. <b>Read only</b> can look at everything but change nothing. Removing someone stops them signing in; everything they recorded stays.</p>';
   return crumbs(null) + '<div class="grid">' + panel('People', body, { full: true, n: S.people.length, tools: '<button class="btn gold sm" data-act="addPerson">＋ Add a Person</button>' }) + '</div>';
 }
 
@@ -1063,7 +1080,7 @@ function invPanel(){
     : d.fromMyDefault ? 'Nothing is saved for ' + where + ' yet, so <b>your own</b> default details are used.'
     : d.fromDefault ? 'Nothing is saved for ' + where + ' yet, so the default details (all regions) are used.'
     : 'You are using <b>everyone\u2019s</b> invoice details for ' + where + '.';
-  const sigs = me.sig.length ? me.sig : [mySigs().primary], p = me.sig.length ? Math.min(me.p, me.sig.length - 1) : 0;
+  const sigs = me.sig.length ? me.sig : [mySigs().primary], p = me.sig.length ? Math.min(me.p, me.sig.length - 1) : 0;   // with none saved: my name, linked to my login email
   return '<form id="invForm"><p style="margin-top:0">Printed on your invoices. The first line of each box is printed in bold.</p>' +
     '<label class="f"><span>Region or custom settings</span><select class="in" name="invRegion">' + opt('all', 'All regions (default)') +
       regionsSorted().filter(g => !g.closed || g.id === reg).map(g => opt(g.id, g.name)).join('') + invNamedOpts(opt) + '</select></label>' +
@@ -1074,12 +1091,14 @@ function invPanel(){
       : '<button class="btn gold" type="submit">Save for me only</button><button type="button" class="btn" data-act="invForAll">Save for everyone</button>') +
       '<button type="button" class="btn" data-act="invNameAdd">+ Add custom settings</button></div></form>' +
     '<form id="sigForm"><h4 class="sigh">My signatures</h4><p style="margin-top:0">Printed after \u201cSigned digitally by\u201d. Your primary one is chosen for you on each sale; you can pick another there.</p>' +
-    '<div id="sigRows">' + sigs.map((x, i) => sigRow(x, i === p)).join('') + '</div>' +
+    '<div id="sigRows">' + sigs.map((x, i) => sigRow(x, i === p, sigContact(x))).join('') + '</div>' +
     '<div class="btns"><button type="button" class="btn sm" data-act="sigAdd">+ Add a signature</button></div>' +
     '<div class="btns"><button class="btn gold" type="submit">Save my signatures</button></div></form>';
 }
-const sigRow = (x, on) => '<div class="sigrow"><label class="sigp" title="Primary signature"><input type="radio" name="sigPrimary"' + (on ? ' checked' : '') + '> Primary</label>' +
-  '<input class="in" name="sig" maxlength="80" placeholder="Name as signed" value="' + esc(x || '') + '"><button type="button" class="btn sm" data-act="sigDel" aria-label="Remove">\u2715</button></div>';
+const sigRow = (x, on, c) => '<div class="sigrow"><label class="sigp" title="Primary signature"><input type="radio" name="sigPrimary"' + (on ? ' checked' : '') + '> Primary</label>' +
+  '<input class="in" name="sig" maxlength="80" placeholder="Name as signed" value="' + esc(x || '') + '"><button type="button" class="btn sm" data-act="sigDel" aria-label="Remove">\u2715</button>' +
+  '<input class="in sigm" name="sigM" type="tel" inputmode="tel" maxlength="30" placeholder="Mobile number" value="' + esc((c && c.m) || '') + '">' +
+  '<input class="in sige" name="sigE" type="email" maxlength="80" placeholder="Email address" value="' + esc((c && c.e) || '') + '"></div>';
 
 /* ---------- pop-up windows ---------- */
 function modal(title, body, opts){
@@ -1355,7 +1374,7 @@ function myInv(){
   o = o && typeof o === 'object' ? o : {};
   if (o.invSeller !== undefined || o.invBank !== undefined || o.invSigner !== undefined)
     o = { d: { invSeller: o.invSeller || '', invBank: o.invBank || '' }, sig: o.invSigner ? [o.invSigner] : [] };
-  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0, c: o.c || {} };
+  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0, c: o.c || {}, sc: o.sc || {} };
 }
 function sharedInv(reg){
   const st = S.settings; let x = null;
@@ -1419,9 +1438,16 @@ const invFormValues = f => ({ invSeller: f.elements.invSeller.value, invBank: f.
    bank details, the signature and the day it was signed. Later changes in Settings don't change it. */
 // (One made while Settings had no seller or bank details isn't fixed yet: the first Invoice tap fixes it.)
 function invSnapOf(sale){ try { const o = JSON.parse(sale.invSnap || 'null'); if (o && typeof o === 'object' && (o.s || o.b)) return o; } catch (x) {} return null; }
+// The mobile and email printed with a signature (Settings › My signatures).
+function sigContact(name){
+  const me = myInv(), c = me.sc[String(name || '').toLowerCase()];
+  if (c) return { m: c.m || '', e: c.e || '' };
+  return { m: '', e: String(name || '') === S.me.name && !me.sig.length ? S.me.login || '' : '' };
+}
 function makeSnap(from, sig){
   const d = invDetails(from || 'all');
-  return JSON.stringify({ s: d.invSeller || '', b: d.invBank || '', g: String(sig || '').trim() || mySigs().primary, d: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10) });
+  const g = String(sig || '').trim() || mySigs().primary, c = sigContact(g);
+  return JSON.stringify({ s: d.invSeller || '', b: d.invBank || '', g, gm: c.m, ge: c.e, d: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10) });
 }
 function invoiceHtml(sale){
   const snap = invSnapOf(sale) || JSON.parse(makeSnap(sale.invFrom || regionOfPlace(sale.place), sale.invSig));
@@ -1454,9 +1480,8 @@ function invoiceHtml(sale){
         : '<tr class="ipay"><td colspan="3"><b>Paid</b>' + (sale.pay ? ' by ' + esc(sale.pay) : '') + (sale.paidOn ? ' on ' + dotDate(sale.paidOn) : '') + '</td></tr>') +
       '</table></div>' +
     '<div class="irow"><div class="ibox"><div class="ih"><u>Our Bank Details for Payment</u></div><div class="ib">' + bank.map(esc).join('<br>') + '</div></div>' +
-      '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(today) + '</div></div></div>' +
-    '<div class="irow"><div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.billContact || sale.buyer || '') + '<br><br>Contact: ' + esc(sale.billPhone || '') + '<br><br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
-      '<div class="ibox isign"><div style="flex:1"></div>Receiver’s Signature</div></div>' +
+      '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(today) + (snap.gm ? '<br>Mobile: ' + esc(snap.gm) : '') + (snap.ge ? '<br>Email: ' + esc(snap.ge) : '') + '</div></div></div>' +
+    '<div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.billContact || sale.buyer || '') + '<br>Contact: ' + esc(sale.billPhone || '') + '<br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
     '<p class="ifoot">This is a computer-generated invoice. Scan the QR code to check that it is genuine.</p>';
 }
 // The invoice on screen first (as it was made), with Edit and Download.
@@ -1594,8 +1619,9 @@ function expenseModal(placeId, id){
 function personModal(){
   modal('＋ Add a Person', '<label class="f"><span>Name</span><input class="in" name="name" maxlength="60" autofocus></label>' +
     '<label class="f"><span>Their Google account (email)</span><input class="in" name="email" type="email" autocapitalize="none" autocomplete="off" maxlength="120" placeholder="name@gmail.com"></label>' +
+    '<label class="f"><span>Access</span><select class="in" name="access"><option value="readonly" selected>Read only (can look, can\u2019t change)</option><option value="universal">Universal (everything, including who may do what)</option></select></label>' +
     '<p style="color:var(--muted);font-size:13px;margin:0">Then send them the app link. They press <b>Sign in with Google</b> and choose this account.</p>',
-    { ok: 'Add person', onOk: async form => { await call('addPerson', { name: val(form, 'name'), email: val(form, 'email') }); return 'Added'; } });
+    { ok: 'Add person', onOk: async form => { await call('addPerson', { name: val(form, 'name'), email: val(form, 'email'), access: val(form, 'access') }); return 'Added'; } });
 }
 
 /* ---------- one listener for every button ---------- */
@@ -1606,6 +1632,7 @@ document.addEventListener('click', async e => {
   if (!b || b.disabled) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (b.tagName === 'A') e.preventDefault();
+  if (RO() && !RO_OK[a] && !b.closest('#pwa') && !b.closest('#toast')) return toast('You have read-only access, so you can look at everything but not change anything.', true);
   try {
     switch (a) {
       case 'addRegion': return regionModal();
@@ -1636,7 +1663,8 @@ document.addEventListener('click', async e => {
         // A sale from before invoices gets its number the first time (one row written).
         // The first time: a number (if it has none) and what it prints are fixed, in one row.
         const s0 = D.saleById[id];
-        if (!s0.inv || !invSnapOf(s0)) await call('numberSale', { id, invSnap: makeSnap(s0.invFrom || regionOfPlace(s0.place), s0.invSig) });
+        if (RO() && !s0.inv) return toast('This sale\u2019s invoice hasn\u2019t been made yet. Someone with Universal access can make it.', true);
+        if (!RO() && (!s0.inv || !invSnapOf(s0))) await call('numberSale', { id, invSnap: makeSnap(s0.invFrom || regionOfPlace(s0.place), s0.invSig) });
         return await invoiceView(D.saleById[id]);
       }
       case 'custStatement': return statementView();
@@ -1659,7 +1687,7 @@ document.addEventListener('click', async e => {
         await call('deleteCustomInvoice', { id: INV_REG }); INV_REG = 'all'; return toast('Deleted');
       }
       case 'invNameAdd': return invNameAdd();
-      case 'sigAdd': { const box = $('#sigRows'); box.insertAdjacentHTML('beforeend', sigRow('', !box.children.length)); return $('#sigRows .sigrow:last-child [name=sig]').focus(); }
+      case 'sigAdd': { const box = $('#sigRows'); box.insertAdjacentHTML('beforeend', sigRow('', !box.children.length, null)); return $('#sigRows .sigrow:last-child [name=sig]').focus(); }
       case 'sigDel': { const row = b.closest('.sigrow'), was = $('[name=sigPrimary]', row).checked; row.parentNode.removeChild(row); const f = $('#sigRows [name=sigPrimary]'); if (was && f) f.checked = true; return; }
       case 'deleteSale': { const s = D.saleById[id]; if (!await sure('Delete this sale?', s.lines.map(l => l.book === 'DONATION' ? 'Donation' : l.qty + ' × ' + esc(bookName(l.book))).join(', ') + ' · ' + rs(s.total) + '. The books go back into stock.', 'Delete')) return; await call('deleteSale', { id }); return toast('Sale deleted'); }
       case 'markPaid': {
@@ -1722,8 +1750,15 @@ document.addEventListener('submit', async e => {
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'sigForm') return;
   e.preventDefault();
-  const rows = $$('#sigRows .sigrow').map(r => ({ v: $('[name=sig]', r).value.trim(), on: $('[name=sigPrimary]', r).checked })).filter(x => x.v);
-  try { await call('saveMySignatures', { signers: rows.map(x => x.v), primary: Math.max(0, rows.findIndex(x => x.on)) }); toast('Signatures saved'); } catch (x) { toast(x.message, true); }
+  const rows = $$('#sigRows .sigrow').map(r => ({ v: $('[name=sig]', r).value.trim(), m: $('[name=sigM]', r).value.trim(), e: $('[name=sigE]', r).value.trim(), on: $('[name=sigPrimary]', r).checked })).filter(x => x.v);
+  try { await call('saveMySignatures', { signers: rows.map(x => ({ n: x.v, m: x.m, e: x.e })), primary: Math.max(0, rows.findIndex(x => x.on)) }); toast('Signatures saved'); } catch (x) { toast(x.message, true); }
+});
+document.addEventListener('change', async e => {
+  if (!e.target.matches('select.acc')) return;
+  const p = S.people.find(x => x.login === e.target.dataset.login), to = e.target.value;
+  if (to === 'readonly' && p.login === S.me.login && !await sure('Make yourself read only?', 'You won\u2019t be able to change anything, or give access back to yourself.', 'Make me read only')) { e.target.value = 'universal'; return; }
+  try { await call('setAccess', { login: p.login, access: to }); toast(p.name + (to === 'readonly' ? ' is now read only' : ' now has universal access')); }
+  catch (x) { e.target.value = p.access; toast(x.message, true); }
 });
 document.addEventListener('change', e => {
   if (e.target.name !== 'invRegion' || !e.target.closest('#invForm')) return;
