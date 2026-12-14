@@ -33,9 +33,7 @@ export var TABS = {
                   // Whose invoice details it prints (a region id, or 'all' for the default) and the signature.
                   ['invFrom','Invoice details from'],['invSig','Signed by'],
                   // What the invoice prints, fixed when first made (JSON: seller, bank, signature, day signed).
-                  ['invSnap','Invoice as made'],
-                  // Extra lines for this invoice only (JSON: [{ l: label, v: value }]).
-                  ['invExtra','Invoice extra lines']],
+                  ['invSnap','Invoice as made']],
   'Expenses':    [['id','Expense ID'],['date','Date'],['place','Place ID'],['placeName','Place'],['cat','Category'],['desc','Description'],
                   ['amount','Amount (₹)'],['paidBy','Paid by'],['note','Note'],['by','Recorded by'],['when','Recorded'],['deleted','Deleted']],
   'Activity Log':[['id','Entry ID'],['when','When'],['by','By'],['what','What happened'],['key','Record'],['undo','How to undo'],
@@ -51,7 +49,7 @@ var DEFAULT_SETTINGS = {
 };
 /* Invoice settings: shown with their defaults but only stored once someone saves them
    (so they cost no writes until then). */
-var INVOICE_SETTINGS = { invSeller: '', invBank: '', invSigner: '', invExtra: '' };   // invExtra: fields on every invoice (JSON, like a sale's)
+var INVOICE_SETTINGS = { invSeller: '', invBank: '', invSigner: '' };
 /* Invoices: on in the live app since 13 Dec 2026 (INVOICES_LIVE, with INVOICES in
    public/config.js). Setting both to false would show them in the practice space only. */
 var INVOICES_LIVE = true;
@@ -205,7 +203,7 @@ var ACTIONS = {
     var have = rows_('Settings'), changed = [], before = {}, now = settings_();
     Object.keys(DEFAULT_SETTINGS).concat(Object.keys(INVOICE_SETTINGS)).forEach(function (k) {
       if (r.settings[k] === undefined) return;
-      var v = k === 'invExtra' ? extra_(r.settings[k]) : String(r.settings[k]).trim(), row = have.filter(function (x) { return x.key === k; })[0];
+      var v = String(r.settings[k]).trim(), row = have.filter(function (x) { return x.key === k; })[0];
       if (row) { if (String(row.value) !== v) { before[k] = String(row.value); row.value = v; put_('Settings', row); changed.push(k); } }
       else if (v !== now[k]) { before[k] = now[k]; add_('Settings', { key: k, value: v }); changed.push(k); }
     });
@@ -427,7 +425,7 @@ var ACTIONS = {
       inv = nextInvoice_(into);
     }
     var bill = { billAddr: clip_(r.billAddr, 200), billGst: clip_(r.billGst, 20), billContact: clip_(r.billContact, 80), billPhone: clip_(r.billPhone, 30), billEmail: clip_(r.billEmail, 80),
-      disc: disc || '', ship: ship || '', invFrom: clip_(r.invFrom, 20), invSig: clip_(r.invSig, 80), invSnap: snap_(r.invSnap, old), invExtra: extra_(r.invExtra) };
+      disc: disc || '', ship: ship || '', invFrom: clip_(r.invFrom, 20), invSig: clip_(r.invSig, 80), invSnap: snap_(r.invSnap, old) };
     // An edit rewrites the sale's rows in place (bottom up so row numbers stay right).
     old.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
     var total = ship;
@@ -516,9 +514,9 @@ var BOOK_FIELDS = ['title', 'lang', 'price', 'active'];
 var PLACE_FIELDS = { Regions: ['name', 'closed'], Events: ['name', 'region', 'start', 'end', 'closed'] };
 var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy', 'note'];
 var PAID_FIELDS = ['status', 'pay', 'paidOn'];
-var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship', 'invFrom', 'invSig', 'invSnap', 'invExtra'];
+var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship', 'invFrom', 'invSig', 'invSnap'];
 var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS);
-var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense', invSeller: 'invoice seller details', invBank: 'invoice bank details', invSigner: 'invoice signature', invExtra: 'extra invoice fields' };
+var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense', invSeller: 'invoice seller details', invBank: 'invoice bank details', invSigner: 'invoice signature' };
 
 function pick_(row, keys) { var o = {}; keys.forEach(function (k) { o[k] = row[k]; }); return o; }
 function saleSnap_(s) { return pick_(s, SALE_FIELDS); }
@@ -907,12 +905,6 @@ function snap_(v, old) {
   v = String(v || '').slice(0, 3000);
   try { var o = JSON.parse(v); if (!o || typeof o !== 'object') v = ''; } catch (x) { v = ''; }
   return v || (old && old.length ? old[0].invSnap || '' : '');
-}
-// Extra invoice lines (from Settings or a sale): [{ l, v }] as JSON, at most 20; '' when none.
-function extra_(v) {
-  var a = v; if (typeof a === 'string') { try { a = JSON.parse(a || '[]'); } catch (x) { a = []; } }
-  a = (Array.isArray(a) ? a : []).map(function (x) { return { l: clip_(x && x.l, 60), v: clip_(x && x.v, 300) }; }).filter(function (x) { return x.l || x.v; }).slice(0, 20);
-  return a.length ? JSON.stringify(a) : '';
 }
 function snapOf_(sale) { try { return JSON.parse(sale.invSnap || 'null'); } catch (x) { return null; } }
 function myInvKey_(me) { return 'inv:' + String(me.login || '').toLowerCase(); }

@@ -138,8 +138,6 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => { D.places.RX = { id: 'RX', name: 'Gargaon', type: 'region', region: 'RX' }; const x = document.querySelector('.modal [name=invFrom]'); x.add(new Option('Gargaon', 'RX')); x.value = 'RX'; x.dispatchEvent(new Event('change', { bubbles: true })); });
     ok('another region\u2019s details offer "part of its records"', await pg.isVisible('.modal .invinto >> text=This invoice should be a part of Gargaon\u2019s records') && await pg.evaluate(() => !document.querySelector('.modal [name=invInto]').checked));
     ok('390px: the tick box fits', await fits(pg));
-    await pg.tap('.modal [data-act=xAdd][data-box=saleX]'); await pg.fill('.modal #saleX [name=xl]', 'PO no.'); await pg.fill('.modal #saleX [name=xv]', '4471');
-    ok('a sale can add its own invoice lines', await pg.evaluate(() => xRead(document.querySelector('#saleX'))[0].v === '4471') && await fits(pg));
     await (await pg.$('.modal details.invd')).screenshot({ path: path.join(OUT, 'sale-invoice-choices.png') });
     await pg.evaluate(() => { const x = document.querySelector('.modal [name=invFrom]'); x.value = 'R1'; x.dispatchEvent(new Event('change', { bubbles: true })); x.remove(x.length - 1); delete D.places.RX; });
     ok('…and hides it for the sale\u2019s own region', await pg.evaluate(() => document.querySelector('.modal .invinto').hidden));
@@ -339,19 +337,6 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       return /SOUTH INDIA BOOK TRUST/.test(h) && !/SOMEONE ELSE/.test(h) && /Signed digitally by First Maker/.test(h); }));
     ok('Save for everyone warns in Gita\u2019s words', await (async () => { await pg.click('[data-act=invForAll]'); await wait(200); const t = await pg.textContent('.modal'); await pg.click('.modal .cancel'); await wait(150);
       return /Everyone using default settings for invoices for this region will see these changes\. Please make sure all details are correct before submitting\./.test(t); })());
-    // Extra fields: in Settings for every invoice, and a sale's own lines
-    await pg.click('[data-act=xAdd][data-box=setX]'); await pg.fill('#setX .xrow:last-child [name=xl]', 'Terms'); await pg.fill('#setX .xrow:last-child [name=xv]', 'Goods once sold are not returned');
-    await pg.click('[data-act=xAdd][data-box=setX]'); await pg.fill('#setX .xrow:last-child [name=xl]', 'Gone');
-    await pg.click('#setX .xrow:last-child [data-act=xDel]');
-    await pg.click('#xtraForm button[type=submit]'); await wait(200); await pg.click('.modal .ok'); await wait(400);
-    ok('extra fields for every invoice save for everyone', await pg.evaluate(() => xParse(S.settings.invExtra).map(x => x.l).join() === 'Terms'));
-    for (const w of [390, 1280]) { await pg.setViewportSize({ width: w, height: 900 }); await wait(150); ok('extra fields fit at ' + w + 'px', await fits(pg)); }
-    await (await pg.$('#xtraForm')).screenshot({ path: path.join(OUT, 'inv-extra-settings.png') });
-    ok('…and print on the invoice with a sale\u2019s own lines', await pg.evaluate(async () => { await loadScript('vendor/qrcode.js'); const s = Object.assign({}, D.sales.find(x => x.inv), { invSnap: '', invExtra: JSON.stringify([{ l: 'PO no.', v: '4471' }]) });
-      const h = invoiceHtml(s); return /Additional Details:/.test(h) && /<b>Terms:<\/b> Goods once sold are not returned<br><b>PO no.:<\/b> 4471/.test(h); }));
-    await pg.evaluate(() => { const s = Object.assign({}, D.sales.find(x => x.inv), { invSnap: '', invExtra: JSON.stringify([{ l: 'PO no.', v: '4471' }]) });
-      const w = document.createElement('div'); w.id = 'invShow2'; w.style.cssText = 'position:absolute;left:0;top:0;z-index:999;background:#999;padding:10px'; w.innerHTML = '<div class="inv">' + invoiceHtml(s) + '</div>'; document.body.appendChild(w); });
-    await wait(300); await (await pg.$('#invShow2 .inv')).screenshot({ path: path.join(OUT, 'invoice-extra.png') }); await pg.evaluate(() => document.querySelector('#invShow2').remove());
     // Someone else changes everyone's details for a region where I keep my own: I'm asked to review
     await pg.evaluate(() => { S.settings['inv:gita@gmail.com'] = JSON.stringify(Object.assign(JSON.parse(S.settings['inv:gita@gmail.com'] || '{}'), { r: { R1: { invSeller: 'MY OWN SOUTH\nDetails', invBank: 'My bank' } } }));
       S.settings['invr:R1'] = JSON.stringify({ invSeller: 'NEW SOUTH TRUST\nChennai', invBank: 'Indian Bank', by: 'Madhu', login: 'madhu@x.org', at: '2099-01-01 10:00' }); invCheck(); }); await wait(300);

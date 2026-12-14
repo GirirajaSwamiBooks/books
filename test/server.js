@@ -381,10 +381,6 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('Accept the changes: back on everyone\u2019s', !(JSON.parse(me() || '{}').r || {})[RM]);
   w10 = changes(); A2('saveInvoiceDetails', { region: 'all', details: { invSeller: A('state').state.settings.invSeller, invBank: A('state').state.settings.invBank }, forAll: true });
   ok('saving everyone\u2019s unchanged writes nothing', changes() === w10);
-  A('saveSettings', { settings: { invExtra: JSON.stringify([{ l: 'Terms', v: 'Goods once sold are not returned' }, { l: '', v: '' }, { l: 'Reg. no.', v: '12A/80G' }]) } });
-  ok('extra fields for every invoice save (empty ones dropped)', JSON.parse(A('state').state.settings.invExtra).map(x => x.l).join() === 'Terms,Reg. no.');
-  const xs = A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid', invExtra: JSON.stringify([{ l: 'PO no.', v: '4471' }]) });
-  ok('a sale keeps its own extra lines', JSON.parse(A('state').state.sales.find(x => x.id === xs.id).invExtra)[0].v === '4471');
   // An older own row ({ invSeller, invBank, invSigner }) still reads.
   db.exec("UPDATE rec SET data = json_set(data, '$.value', ?) WHERE tab = 'Settings' AND json_extract(data, '$.key') = 'inv:gita@gmail.com'", JSON.stringify({ invSeller: 'OLD', invBank: 'B', invSigner: 'Old Sig' }));
   A('saveMySignatures', { signers: ['Old Sig', 'New Sig'], primary: 0 });

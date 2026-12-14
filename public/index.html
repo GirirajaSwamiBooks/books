@@ -276,11 +276,6 @@ textarea.in{min-height:90px;resize:vertical}
 .invprev{overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#fff}
 .invprev .inv{transform-origin:0 0}
 .invbtns{margin:0 0 10px}
-.xrow{display:grid;grid-template-columns:2fr 3fr var(--ctl);gap:8px;align-items:center;margin-bottom:8px}
-.xrow .btn{width:var(--ctl);height:var(--ctl);padding:0}
-.xhead{font-weight:600;margin:8px 0 6px}
-.xhead small{font-weight:400;color:var(--muted)}
-#xtraForm{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .invcmp h4{margin:8px 0 6px;font-size:15px}
 .invcmp .lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
 .invcmp .txt{white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;min-height:40px;font-size:14px;overflow-wrap:anywhere}
@@ -508,7 +503,7 @@ function derive(){
     let g = D.saleById[s.id];
     s.ship = Number(s.ship) || 0;
     if (!g) { g = D.saleById[s.id] = { id: s.id, when: s.when, place: s.place, pay: s.pay, status: s.status, buyer: s.buyer, note: s.note, by: s.by, paidOn: s.paidOn, lines: [], total: s.ship,
-      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship, invFrom: s.invFrom || '', invSig: s.invSig || '', invReg: s.invReg || '', invSnap: s.invSnap || '', invExtra: s.invExtra || '' }; D.sales.push(g); }
+      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship, invFrom: s.invFrom || '', invSig: s.invSig || '', invReg: s.invReg || '', invSnap: s.invSnap || '' }; D.sales.push(g); }
     g.lines.push(s); g.total += s.amount;
   });
   D.sales.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : (b.id.slice(1) - a.id.slice(1)));
@@ -914,11 +909,7 @@ function invPanel(){
     '<form id="sigForm"><h4 class="sigh">My signatures</h4><p style="margin-top:0">Printed after \u201cSigned digitally by\u201d. Your primary one is chosen for you on each sale; you can pick another there.</p>' +
     '<div id="sigRows">' + sigs.map((x, i) => sigRow(x, i === p)).join('') + '</div>' +
     '<div class="btns"><button type="button" class="btn sm" data-act="sigAdd">+ Add a signature</button></div>' +
-    '<div class="btns"><button class="btn gold" type="submit">Save my signatures</button></div></form>' +
-    '<form id="xtraForm"><h4 class="sigh">Extra fields on every invoice</h4><p style="margin-top:0">For every invoice in every region (for example Terms, or a registration number). Each sale can add its own lines too.</p>' +
-    '<div class="xbox" id="setX">' + xParse(S.settings.invExtra).map(x => xRow(x.l, x.v)).join('') + '</div>' +
-    '<div class="btns"><button type="button" class="btn sm" data-act="xAdd" data-box="setX">+ Add a field</button></div>' +
-    '<div class="btns"><button class="btn gold" type="submit">Save for everyone</button></div></form>';
+    '<div class="btns"><button class="btn gold" type="submit">Save my signatures</button></div></form>';
 }
 const sigRow = (x, on) => '<div class="sigrow"><label class="sigp" title="Primary signature"><input type="radio" name="sigPrimary"' + (on ? ' checked' : '') + '> Primary</label>' +
   '<input class="in" name="sig" maxlength="80" placeholder="Name as signed" value="' + esc(x || '') + '"><button type="button" class="btn sm" data-act="sigDel" aria-label="Remove">\u2715</button></div>';
@@ -1090,7 +1081,7 @@ function saleModal(placeId, opts){
       if (!ls.length) throw new Error(lines.some(l => l.b) ? 'Please choose how many copies.' : 'Please choose a book.');
       const status = (form.querySelector('[name=status]:checked') || {}).value;
       const pay = (form.querySelector('[name=pay]:checked') || {}).value;
-      const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billPhone: val(form, 'billPhone'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), ship: val(form, 'ship'), invFrom: val(form, 'invFrom'), invSig: val(form, 'invSig'), invInto: form.elements.invInto && form.elements.invInto.checked && !form.elements.invInto.disabled ? val(form, 'invFrom') : '', invExtra: $('#saleX', form) ? JSON.stringify(xRead($('#saleX', form))) : '' };
+      const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billPhone: val(form, 'billPhone'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), ship: val(form, 'ship'), invFrom: val(form, 'invFrom'), invSig: val(form, 'invSig'), invInto: form.elements.invInto && form.elements.invInto.checked && !form.elements.invInto.disabled ? val(form, 'invFrom') : '' };
       if (mySigs().none && inv.invSig === mySigs().primary) inv.invSig = '';   // no signatures of my own yet: follow Settings
       const keep = old && old.invSnap && inv.invFrom === (old.invFrom || regionOfPlace(old.place)) && (inv.invSig || '') === (old.invSig || '');
       inv.invSnap = keep ? old.invSnap : makeSnap(inv.invFrom, inv.invSig);
@@ -1166,9 +1157,7 @@ function invoiceFields(old, placeId){
       regionsSorted().filter(g => !g.closed || g.id === from).map(g => opt(g.id, g.name, g.id === from)).join('') + '</select></label>' +
     '<label class="f"><span>Signed by</span><select class="in" name="invSig">' + sigs.map(x => opt(x, x, x === sig)).join('') + '</select></label></div>' +
     '<label class="invinto"' + (from === 'all' || from === regionOfPlace(placeId) ? ' hidden' : '') + '><input type="checkbox" name="invInto"' +
-      (old && old.inv ? ' disabled' + (old.invReg === from ? ' checked' : '') : '') + '> <span>' + invIntoWords(from, old) + '</span></label>' +
-    '<div class="xhead">Extra lines on this invoice <small>(besides the ones in Settings)</small></div><div class="xbox" id="saleX">' + xParse(old && old.invExtra).map(x => xRow(x.l, x.v)).join('') + '</div>' +
-    '<button type="button" class="btn sm" data-act="xAdd" data-box="saleX">+ Add a line</button></details>';
+      (old && old.inv ? ' disabled' + (old.invReg === from ? ' checked' : '') : '') + '> <span>' + invIntoWords(from, old) + '</span></label></details>';
 }
 // The tick box under "Invoice details from" when another region is chosen.
 function invIntoWords(from, old){
@@ -1258,17 +1247,12 @@ const invFormValues = f => ({ invSeller: f.elements.invSeller.value, invBank: f.
 function invSnapOf(sale){ try { const o = JSON.parse(sale.invSnap || 'null'); if (o && typeof o === 'object' && (o.s || o.b)) return o; } catch (x) {} return null; }
 function makeSnap(from, sig){
   const d = invDetails(from || 'all');
-  return JSON.stringify({ s: d.invSeller || '', b: d.invBank || '', g: String(sig || '').trim() || mySigs().primary, d: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10), x: xParse(S.settings.invExtra) });
+  return JSON.stringify({ s: d.invSeller || '', b: d.invBank || '', g: String(sig || '').trim() || mySigs().primary, d: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10) });
 }
-// Extra invoice lines [{ l: label, v: value }]: Settings' (on every invoice) and a sale's own.
-function xParse(v){ let a = v; if (typeof a === 'string') { try { a = JSON.parse(a || '[]'); } catch (e) { a = []; } } return Array.isArray(a) ? a.filter(x => x && (x.l || x.v)) : []; }
-const xRow = (l, v) => '<div class="xrow"><input class="in" name="xl" maxlength="60" placeholder="Label" value="' + esc(l || '') + '"><input class="in" name="xv" maxlength="300" placeholder="What it says" value="' + esc(v || '') + '">' +
-  '<button type="button" class="btn sm" data-act="xDel" aria-label="Remove">\u2715</button></div>';
-const xRead = box => $$('.xrow', box).map(r => ({ l: $('[name=xl]', r).value.trim(), v: $('[name=xv]', r).value.trim() })).filter(x => x.l || x.v);
 function invoiceHtml(sale){
   const snap = invSnapOf(sale) || JSON.parse(makeSnap(sale.invFrom || regionOfPlace(sale.place), sale.invSig));
   const st = { invSeller: snap.s, invBank: snap.b }, nl = x => String(x || "").replace(/\r/g, "").replace(/^\s*\n|\n\s*$/g, "").trim().split("\n").map(y => y.trim()).filter((y, i, a) => a.length > 1 || y), seller = nl(st.invSeller), bank = nl(st.invBank);
-  const signer = snap.g, extra = xParse(snap.x).concat(xParse(sale.invExtra));
+  const signer = snap.g;
   const books = sale.lines.filter(l => l.book !== 'DONATION');
   const basic = books.reduce((t, l) => t + l.qty * l.price, 0), net = books.reduce((t, l) => t + l.amount, 0);
   const grand = net + sale.ship, multi = a => a.map((x, i) => i ? esc(x) : '<b>' + esc(x) + '</b>').join('<br>');
@@ -1283,7 +1267,6 @@ function invoiceHtml(sale){
     '<div class="ibox"><div class="ih">Bill To / Consignee (Address of Delivery):</div><div class="ib two-col"><div>' + (sale.buyer ? '<b>' + esc(sale.buyer) + '</b>' : '') +
       (sale.billAddr ? '<br>' + esc(sale.billAddr) : '') + (sale.billGst ? '<br>GST No: ' + esc(sale.billGst) : '') + '</div>' +
       '<div><u>Contact Details:</u><br>Contact Person: ' + esc(sale.billContact || '') + '<br>Phone: ' + esc(sale.billPhone || '') + '<br>Email: ' + esc(sale.billEmail || '') + '</div></div></div>' +
-    (extra.length ? '<div class="ibox"><div class="ih">Additional Details:</div><div class="ib">' + extra.map(x => (x.l ? '<b>' + esc(x.l) + (x.v ? ':' : '') + '</b> ' : '') + esc(x.v || '')).join('<br>') + '</div></div>' : '') +
     '<table class="igoods"><thead><tr><th>Sr.<br>No.</th><th>Description of Goods</th><th>Qty.</th><th>Unit</th><th>Unit Rate<br>(INR)</th><th>Total<br>(INR)</th></tr></thead><tbody>' +
       books.map((l, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(invTitle(l.book)) + '</td><td class="c">' + l.qty + '</td><td class="c">Nos.</td><td class="r">' + money(l.price) + '</td><td class="r">' + money(l.qty * l.price) + '</td></tr>').join('') +
       '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>' +
@@ -1494,8 +1477,6 @@ document.addEventListener('click', async e => {
         return toast('Saved for everyone');
       }
       case 'invUseAll': await call('saveInvoiceDetails', { region: INV_REG, details: null }); return toast('You are using everyone\u2019s invoice details');
-      case 'xAdd': { const box = document.getElementById(b.dataset.box); box.insertAdjacentHTML('beforeend', xRow('', '')); return $('.xrow:last-child [name=xl]', box).focus(); }
-      case 'xDel': { const row = b.closest('.xrow'); row.parentNode.removeChild(row); return; }
       case 'sigAdd': { const box = $('#sigRows'); box.insertAdjacentHTML('beforeend', sigRow('', !box.children.length)); return $('#sigRows .sigrow:last-child [name=sig]').focus(); }
       case 'sigDel': { const row = b.closest('.sigrow'), was = $('[name=sigPrimary]', row).checked; row.parentNode.removeChild(row); const f = $('#sigRows [name=sigPrimary]'); if (was && f) f.checked = true; return; }
       case 'deleteSale': { const s = D.saleById[id]; if (!await sure('Delete this sale?', s.lines.map(l => l.book === 'DONATION' ? 'Donation' : l.qty + ' × ' + esc(bookName(l.book))).join(', ') + ' · ' + rs(s.total) + '. The books go back into stock.', 'Delete')) return; await call('deleteSale', { id }); return toast('Sale deleted'); }
@@ -1555,14 +1536,6 @@ document.addEventListener('submit', async e => {
   if (e.target.id !== 'invForm') return;
   e.preventDefault();
   try { await call('saveInvoiceDetails', { region: INV_REG, details: invFormValues(e.target) }); toast('Saved for you only'); } catch (x) { toast(x.message, true); }
-});
-document.addEventListener('submit', async e => {
-  if (e.target.id !== 'xtraForm') return;
-  e.preventDefault();
-  try {
-    if (!await sure('Change the extra fields for everyone?', 'Every new invoice, in every region, will show these fields. Please make sure all details are correct before submitting.', 'Change for everyone')) return;
-    await call('saveSettings', { settings: { invExtra: JSON.stringify(xRead($('#setX'))) } }); toast('Saved for everyone');
-  } catch (x) { toast(x.message, true); }
 });
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'sigForm') return;
