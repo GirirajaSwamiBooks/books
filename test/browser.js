@@ -179,6 +179,10 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.screenshot({ path: path.join(OUT, 'p-buyer-suggest.png') });
     await pg.tap('.modal .bsug .pp-row >> text=Ramesh'); await wait(100);
     ok('picking a customer fills in their invoice details', await pg.evaluate(() => { const f = n => document.querySelector('.modal [name=' + n + ']').value; return f('buyer') === 'Ramesh' && /Kondhwa/.test(f('billAddr')) && f('billPhone') === '09689880781' && f('billGst') === '27AAATI0017P5ZJ' && document.querySelector('.modal details.invd').open && document.querySelector('.modal .bsug .pp-list').hidden; }));
+    await pg.evaluate(() => { D.cust = customers().concat([{ key: 'mohan', name: 'Mohan', names: {}, sales: [], total: 0, due: 0, last: '', d: null }]); });
+    await pg.fill('.modal [name=buyer]', ''); await pg.type('.modal [name=buyer]', 'moh'); await pg.tap('.modal .bsug .pp-row >> text=Mohan'); await wait(100);
+    ok('picking a buyer with no details empties the previous buyer\u2019s details', await pg.evaluate(() => ['billAddr', 'billGst', 'billPhone', 'billEmail'].every(n => document.querySelector('.modal [name=' + n + ']').value === '') && document.querySelector('.modal [name=buyer]').value === 'Mohan'));
+    await pg.evaluate(() => { D.cust = null; });
     await pg.fill('.modal [name=buyer]', ' ramesh ');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     await pg.evaluate(() => location.hash = '#/customers'); await wait(300);

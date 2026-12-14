@@ -873,7 +873,9 @@ function buyerSuggest(form){
   const pick = k => {
     const c = custOf(k); list.hidden = true; if (!c) return;
     inp.value = c.name;
-    if (c.d) { BILL.forEach(f => { if (form.elements[f]) form.elements[f].value = c.d[f]; }); const det = form.querySelector('details.invd'); if (det) det.open = true; }
+    // Their details as last recorded, or blank boxes if they have none (never the previous buyer's).
+    BILL.forEach(f => { if (form.elements[f]) form.elements[f].value = c.d ? c.d[f] || '' : ''; });
+    const det = form.querySelector('details.invd'); if (det && c.d) det.open = true;
   };
   inp.addEventListener('input', draw);
   inp.addEventListener('focus', draw);
