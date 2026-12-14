@@ -8,7 +8,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
 (async () => {
   const g = makeDb(), t = [], errors = [];
   g.store.setProp('invoicesLive', '1'); // invoices on in the live records for these tests (they are practice-only for now)
-  const ok = (n, c) => t.push([n, !!c]);
+  const ok = (n, c, why) => t.push([n + (!c && why ? ' (' + why + ')' : ''), !!c]);
   const browser = await chromium.launch();
   async function open(w, phone, email, name) {
     const ctx = await browser.newContext(Object.assign({ viewport: { width: w, height: phone ? 844 : 950 } }, phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { deviceScaleFactor: 1 }));
@@ -147,10 +147,15 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('the saved message offers the invoice', await pg.isVisible('#toast [data-act=invoice]') && /South India 2/.test(await pg.textContent('#toast')));
     await pg.screenshot({ path: path.join(OUT, 'p-sale-toast.png') });
     {
-      const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), pg.tap('#toast [data-act=invoice]')]);
+      await pg.tap('#toast [data-act=invoice]'); await pg.waitForSelector('.modal .invprev .inv', { timeout: 10000 }); await wait(300);
+      ok('Invoice shows the invoice first, with Edit and Download', await pg.isVisible('.modal [data-act=invEdit]') && await pg.isVisible('.modal [data-act=invDownload]') && /South India 2/.test(await pg.textContent('.modal .invprev')));
+      ok('390px: the invoice preview fits', await fits(pg) && await pg.evaluate(() => { const r = document.querySelector('.modal .invprev .inv').getBoundingClientRect(); return r.right <= innerWidth; }));
+      await pg.screenshot({ path: path.join(OUT, 'p-invoice-preview.png') });
+      const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), pg.tap('.modal [data-act=invDownload]')]);
       const f = path.join(OUT, 'invoice-phone.pdf'); await dl.saveAs(f);
       const pdf = fs.readFileSync(f);
       ok('one tap downloads the invoice PDF, named by its number', dl.suggestedFilename() === 'South India 2.pdf' && pdf.slice(0, 4).toString() === '%PDF' && pdf.length > 20000);
+      await pg.tap('.modal .cancel'); await wait(200);
     }
     // donation
     await pg.click('.card.don'); await pg.fill('.modal [name=amt]', '501'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
@@ -327,6 +332,9 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('blank lines typed in Settings show on the invoice', await pg.evaluate(() => { const s = D.sales.find(x => x.inv), keep = S.settings['invr:R1'];
       S.settings['invr:R1'] = JSON.stringify({ invSeller: 'TRUST\nHouse 1\n\nContact: x', invBank: 'Bank\n\nIFSC' }); const h = invoiceHtml(s); S.settings['invr:R1'] = keep;
       return /House 1<br><br>Contact: x/.test(h) && /Bank<br><br>IFSC/.test(h); }));
+    ok('an invoice once made doesn\u2019t change when Settings or the person change', await pg.evaluate(() => { const s = Object.assign({}, D.sales.find(x => x.inv)); s.invSnap = makeSnap('R1', 'First Maker');
+      const keep = S.settings['invr:R1']; S.settings['invr:R1'] = JSON.stringify({ invSeller: 'SOMEONE ELSE', invBank: 'x' }); const h = invoiceHtml(s); S.settings['invr:R1'] = keep;
+      return /SOUTH INDIA BOOK TRUST/.test(h) && !/SOMEONE ELSE/.test(h) && /Signed digitally by First Maker/.test(h); }));
     await pg.evaluate(() => { const s = D.sales.find(x => x.inv); s.invFrom = 'all'; });
     await shot(pg, 'c-settings');
     ok('1280px: settings fit', await fits(pg));
@@ -335,7 +343,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       const w = document.createElement('div'); w.id = 'invShow'; w.style.cssText = 'position:absolute;left:0;top:0;z-index:999;background:#999;padding:10px'; w.innerHTML = '<div class="inv">' + invoiceHtml(s) + '</div>'; document.body.appendChild(w);
       await document.fonts.load('40px "Invoice Sign"'); });
     await wait(300);
-    ok('the invoice shows "Date of sale", "Signed digitally by" and the phone on its own line', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; const sl = D.sales.find(x => x.inv); return (sl.status === 'pending' ? /PAYMENT PENDING: ₹[\d,.]+ still to be paid/ : /Paid by \w+ on \d\d\.\d\d\.\d{4}/).test(t) && /Phone: 09689880781/.test(t) && /Name: Krishnakatha Das/.test(t) && /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Radhapadadhuli Dasi/.test(t) && /South India 2/.test(t); }));
+    ok('the invoice shows "Date of sale", "Signed digitally by" and the phone on its own line', await pg.evaluate(() => { const t = document.querySelector('#invShow').textContent; const sl = D.sales.find(x => x.inv); return (sl.status === 'pending' ? /PAYMENT PENDING: ₹[\d,.]+ still to be paid/ : /Paid by \w+ on \d\d\.\d\d\.\d{4}/).test(t) && /Phone: 09689880781/.test(t) && /Name: Krishnakatha Das/.test(t) && /Date of sale/.test(t) && !/Date of Receipt/i.test(t) && /Signed digitally by Radhapadadhuli Dasi/.test(t) && /South India 2/.test(t); }), await pg.evaluate(() => document.querySelector('#invShow').textContent.slice(-400)));
     ok('the signature uses the handwriting font', await pg.evaluate(() => document.fonts.check('38px "Invoice Sign"')));
     ok('the invoice fits on one A4 page', await pg.evaluate(() => document.querySelector('#invShow .inv').scrollHeight <= 1123 && document.querySelector('#invShow .inv').scrollWidth <= 794));
     await (await pg.$('#invShow .inv')).screenshot({ path: path.join(OUT, 'invoice.png') });
@@ -345,8 +353,13 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       g.exec("UPDATE rec SET data = json_remove(data, '$.inv', '$.invReg', '$.invN', '$.vk') WHERE tab = 'Sales' AND json_extract(data, '$.id') = 'S1'");
       await pg.evaluate(() => call('state', {}, true)); await pg.evaluate(() => location.hash = '#/event/E1'); await wait(400);
       ok('an older sale (no number yet) still offers its invoice', await pg.evaluate(() => !D.saleById.S1.inv) && await pg.isVisible('.row:has([data-id=S1]) [data-act=invoice]'));
-      const [dl2] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), pg.click('.row:has([data-id=S1]) [data-act=invoice]')]);
+      await pg.click('.row:has([data-id=S1]) [data-act=invoice]'); await pg.waitForSelector('.modal .invprev .inv', { timeout: 10000 });
+      const [dl2] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), pg.click('.modal [data-act=invDownload]')]);
       ok('…and gets the next number in its region when it is made', /^South India \d+\.pdf$/.test(dl2.suggestedFilename()) && await pg.evaluate(() => /^South India \d+$/.test(D.saleById.S1.inv)));
+      ok('…and what it prints is fixed from then on', await pg.evaluate(() => { const o = invSnapOf(D.saleById.S1); return !!o && /SOUTH INDIA BOOK TRUST|SRI GIRIRAJ/.test(o.s) && o.g === mySigs().primary; }), await pg.evaluate(() => D.saleById.S1.invSnap + ' | ' + mySigs().primary + ' | sig=' + D.saleById.S1.invSig + ' | ' + JSON.stringify(myInv()) + ' | ' + S.me.login));
+      await pg.click('.modal [data-act=invEdit]'); await wait(400);
+      ok('Edit opens the sale with its invoice details filled in', await pg.evaluate(() => { const m = document.querySelector('.modal'); return /Edit Sale/.test(m.querySelector('h3').textContent) && m.querySelector('details.invd').open && document.querySelectorAll('.modal').length === 1; }));
+      await pg.click('.modal .cancel'); await wait(200);
     }
     // ---- the practice space ----
     ok('the menu has Advanced › Practice Space, opening in a new tab', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'), h = a.previousElementSibling;

@@ -31,7 +31,9 @@ export var TABS = {
                   ['billAddr','Bill-to address'],['billGst','Bill-to GST'],['billContact','Bill-to contact person'],['billPhone','Bill-to phone'],['billEmail','Bill-to email'],
                   ['disc','Discount %'],['ship','Courier (₹)'],
                   // Whose invoice details it prints (a region id, or 'all' for the default) and the signature.
-                  ['invFrom','Invoice details from'],['invSig','Signed by']],
+                  ['invFrom','Invoice details from'],['invSig','Signed by'],
+                  // What the invoice prints, fixed when first made (JSON: seller, bank, signature, day signed).
+                  ['invSnap','Invoice as made']],
   'Expenses':    [['id','Expense ID'],['date','Date'],['place','Place ID'],['placeName','Place'],['cat','Category'],['desc','Description'],
                   ['amount','Amount (₹)'],['paidBy','Paid by'],['note','Note'],['by','Recorded by'],['when','Recorded'],['deleted','Deleted']],
   'Activity Log':[['id','Entry ID'],['when','When'],['by','By'],['what','What happened'],['key','Record'],['undo','How to undo'],
@@ -401,7 +403,7 @@ var ACTIONS = {
       inv = nextInvoice_(into);
     }
     var bill = { billAddr: clip_(r.billAddr, 200), billGst: clip_(r.billGst, 20), billContact: clip_(r.billContact, 80), billPhone: clip_(r.billPhone, 30), billEmail: clip_(r.billEmail, 80),
-      disc: disc || '', ship: ship || '', invFrom: clip_(r.invFrom, 20), invSig: clip_(r.invSig, 80) };
+      disc: disc || '', ship: ship || '', invFrom: clip_(r.invFrom, 20), invSig: clip_(r.invSig, 80), invSnap: snap_(r.invSnap, old) };
     // An edit rewrites the sale's rows in place (bottom up so row numbers stay right).
     old.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
     var total = ship;
@@ -423,10 +425,15 @@ var ACTIONS = {
   numberSale: function (r) {
     var lines = saleLines_(String(r.id || ''));
     if (!lines.length) throw new Error('That sale is gone.');
-    if (lines[0].inv) return { noBump: true, inv: lines[0].inv };
-    if (!invoicesOn_()) throw new Error('Invoices are not switched on.');
-    if (!lines.some(function (s) { return s.book !== 'DONATION'; })) throw new Error('A donation has no invoice.');
-    var first = Object.assign(lines[0], nextInvoice_(lines[0].place));
+    var first = lines[0], had = snapOf_(first), snap = had && (had.s || had.b) ? '' : snap_(r.invSnap);
+    // Already numbered and already fixed: nothing to write, ever again.
+    if (first.inv && !snap) return { noBump: true, inv: first.inv };
+    if (!first.inv) {
+      if (!invoicesOn_()) throw new Error('Invoices are not switched on.');
+      if (!lines.some(function (s) { return s.book !== 'DONATION'; })) throw new Error('A donation has no invoice.');
+      Object.assign(first, nextInvoice_(first.place));
+    }
+    if (snap) first.invSnap = snap;
     put_('Sales', first);
     return { inv: first.inv };
   },
@@ -439,7 +446,7 @@ var ACTIONS = {
     var books = lines.filter(function (s) { return s.book !== 'DONATION'; });
     var total = num_(books.reduce(function (t, s) { return t + num_(s.amount); }, 0) + num_(first.ship));
     return { ok: true, inv: first.inv, when: first.when, buyer: first.buyer, copies: books.reduce(function (t, s) { return t + num_(s.qty); }, 0),
-      total: total, cancelled: first.deleted === 'yes', pending: first.status === 'pending', seller: String(sharedInv_(first.invFrom || first.invReg).invSeller || '').split('\n')[0].trim() };
+      total: total, cancelled: first.deleted === 'yes', pending: first.status === 'pending', seller: String((snapOf_(first) || {}).s || sharedInv_(first.invFrom || first.invReg).invSeller || '').trim().split('\n')[0].trim() };
   },
   markPaid: function (r) {
     var lines = rows_('Sales').filter(function (s) { return s.id === r.id && s.deleted !== 'yes'; });
@@ -485,7 +492,7 @@ var BOOK_FIELDS = ['title', 'lang', 'price', 'active'];
 var PLACE_FIELDS = { Regions: ['name', 'closed'], Events: ['name', 'region', 'start', 'end', 'closed'] };
 var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy', 'note'];
 var PAID_FIELDS = ['status', 'pay', 'paidOn'];
-var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship', 'invFrom', 'invSig'];
+var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship', 'invFrom', 'invSig', 'invSnap'];
 var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS);
 var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense', invSeller: 'invoice seller details', invBank: 'invoice bank details', invSigner: 'invoice signature' };
 
@@ -871,6 +878,13 @@ function nextInvoice_(placeId) {
   rows_('Sales').forEach(function (s) { if (s.invReg === reg.id && Number(s.invN) > n) n = Number(s.invN); });
   return { inv: reg.name + ' ' + (n + 1), invReg: reg.id, invN: n + 1, vk: uuid_().replace(/-/g, '').slice(0, 12) };
 }
+// An invoice's fixed contents (JSON from the page), kept as made; at most 3000 characters.
+function snap_(v, old) {
+  v = String(v || '').slice(0, 3000);
+  try { var o = JSON.parse(v); if (!o || typeof o !== 'object') v = ''; } catch (x) { v = ''; }
+  return v || (old && old.length ? old[0].invSnap || '' : '');
+}
+function snapOf_(sale) { try { return JSON.parse(sale.invSnap || 'null'); } catch (x) { return null; } }
 function myInvKey_(me) { return 'inv:' + String(me.login || '').toLowerCase(); }
 /* One person's own invoice row: { d: default details, r: { regionId: details }, sig: [names], p: primary }.
    Older rows were { invSeller, invBank, invSigner } (their own default details and one signature). */

@@ -354,6 +354,16 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   const mb = A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid', invFrom: RM, invInto: RM });
   ok('"part of another region\u2019s records" numbers it there', /^Mumbai \d+$/.test(mb.inv), mb.inv);
   ok('…only when that region\u2019s details are chosen', /^Vrindavan/.test(A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid', invFrom: 'all', invInto: RM }).inv));
+  const fx = A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid', invSnap: JSON.stringify({ s: 'MAKER TRUST', b: 'bank', g: 'Maker', d: '2026-12-14' }) });
+  const w8 = changes(); A('numberSale', { id: fx.id, invSnap: JSON.stringify({ s: 'OTHER', b: 'x', g: 'Other', d: '2026-12-15' }) });
+  ok('an invoice made at the sale stays as made (a later tap writes nothing)', changes() === w8 && JSON.parse(A('state').state.sales.find(x => x.id === fx.id).invSnap).s === 'MAKER TRUST');
+  ok('…and the check page names its seller', ask({ action: 'verifyInvoice', id: fx.id, k: A('state').state.sales.find(x => x.id === fx.id).vk }).seller === 'MAKER TRUST');
+  const fy = A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid' });
+  const w9 = changes(); A('numberSale', { id: fy.id, invSnap: JSON.stringify({ s: 'FIRST', b: 'x', g: 'First', d: '2026-12-15' }) }); const w9n = changes() - w9;
+  A('numberSale', { id: fy.id, invSnap: JSON.stringify({ s: 'SECOND', b: 'x', g: 'Second', d: '2026-12-16' }) });
+  ok('a sale without one is fixed on its first Invoice tap (one row), then never again', w9n <= 2 && JSON.parse(A('state').state.sales.find(x => x.id === fy.id).invSnap).s === 'FIRST', w9n + ' rows');
+  A('sell', { id: fx.id, place: RV, lines: [{ book: B1, qty: 2, price: 350 }], pay: 'Cash', status: 'paid' });
+  ok('editing the sale keeps the invoice as made unless new details are sent', JSON.parse(A('state').state.sales.find(x => x.id === fx.id).invSnap).s === 'MAKER TRUST');
   // An older own row ({ invSeller, invBank, invSigner }) still reads.
   db.exec("UPDATE rec SET data = json_set(data, '$.value', ?) WHERE tab = 'Settings' AND json_extract(data, '$.key') = 'inv:gita@gmail.com'", JSON.stringify({ invSeller: 'OLD', invBank: 'B', invSigner: 'Old Sig' }));
   A('saveMySignatures', { signers: ['Old Sig', 'New Sig'], primary: 0 });

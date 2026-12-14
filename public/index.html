@@ -273,6 +273,9 @@ textarea.in{min-height:90px;resize:vertical}
 /* The invoice (drawn off screen, then made into an A4 PDF) */
 @font-face{font-family:"Invoice Sign";src:url(vendor/great-vibes.woff2) format("woff2");font-display:block}
 .invwrap{position:fixed;left:-10000px;top:0}
+.invprev{overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#fff}
+.invprev .inv{transform-origin:0 0}
+.invbtns{margin:0 0 10px}
 .inv{width:794px;min-height:1122px;background:#fff;color:#000;padding:34px 30px;font:13px/1.35 Arial,"Helvetica Neue",sans-serif}
 .inv b{font-weight:700}
 .inv .iprac{background:#fff3c4;border:1px dashed #b8892e;text-align:center;font-weight:700;padding:4px;margin-bottom:10px}
@@ -497,7 +500,7 @@ function derive(){
     let g = D.saleById[s.id];
     s.ship = Number(s.ship) || 0;
     if (!g) { g = D.saleById[s.id] = { id: s.id, when: s.when, place: s.place, pay: s.pay, status: s.status, buyer: s.buyer, note: s.note, by: s.by, paidOn: s.paidOn, lines: [], total: s.ship,
-      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship, invFrom: s.invFrom || '', invSig: s.invSig || '', invReg: s.invReg || '' }; D.sales.push(g); }
+      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship, invFrom: s.invFrom || '', invSig: s.invSig || '', invReg: s.invReg || '', invSnap: s.invSnap || '' }; D.sales.push(g); }
     g.lines.push(s); g.total += s.amount;
   });
   D.sales.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : (b.id.slice(1) - a.id.slice(1)));
@@ -1077,6 +1080,8 @@ function saleModal(placeId, opts){
       const pay = (form.querySelector('[name=pay]:checked') || {}).value;
       const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billPhone: val(form, 'billPhone'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), ship: val(form, 'ship'), invFrom: val(form, 'invFrom'), invSig: val(form, 'invSig'), invInto: form.elements.invInto && form.elements.invInto.checked && !form.elements.invInto.disabled ? val(form, 'invFrom') : '' };
       if (mySigs().none && inv.invSig === mySigs().primary) inv.invSig = '';   // no signatures of my own yet: follow Settings
+      const keep = old && old.invSnap && inv.invFrom === (old.invFrom || regionOfPlace(old.place)) && (inv.invSig || '') === (old.invSig || '');
+      inv.invSnap = keep ? old.invSnap : makeSnap(inv.invFrom, inv.invSig);
       const j = await call('sell', Object.assign({ id: old ? old.id : '', place: placeId, lines: ls, pay, status, buyer: val(form, 'buyer'), note: val(form, 'note') }, inv));
       const sale = D.saleById[j.id];
       if (!old && sale && sale.inv && INVOICES) { toast('Sale recorded · ' + sale.inv + ' · ' + rs(sale.total), false, { label: '📄 Invoice', act: 'invoice', id: sale.id }); return ''; }
@@ -1084,6 +1089,7 @@ function saleModal(placeId, opts){
     } });
   const form = $('.mform', ov);
   form.addEventListener('change', e => { if (e.target.name === 'invFrom') invIntoSync(form, placeId, old); });
+  if (opts.openInvoice && $('details.invd', ov)) $('details.invd', ov).open = true;   // from the invoice's Edit
   const read = () => lines.forEach((l, i) => { if (!l.b) return; l.q = parseInt(val(form, 'q_' + i), 10) || 0; l.p = val(form, 'p_' + i); });
   const sum = () => { read(); const d = Math.min(100, Math.max(0, Number(val(form, 'disc')) || 0));
     $('#saleTotal', ov).textContent = rs(lines.reduce((t, l) => t + (l.b ? Math.round(l.q * (Number(l.p) || 0) * (100 - d)) / 100 : 0), 0) + (Number(val(form, 'ship')) || 0)); };
@@ -1202,15 +1208,24 @@ function mySigs(){
 }
 const regionOfPlace = id => (D.places[id] && D.places[id].region) || 'all';
 const invFormValues = f => ({ invSeller: f.elements.invSeller.value, invBank: f.elements.invBank.value });
+/* What an invoice prints, fixed when it is first made (kept on the sale as invSnap): the seller and
+   bank details, the signature and the day it was signed. Later changes in Settings don't change it. */
+// (One made while Settings had no seller or bank details isn't fixed yet: the first Invoice tap fixes it.)
+function invSnapOf(sale){ try { const o = JSON.parse(sale.invSnap || 'null'); if (o && typeof o === 'object' && (o.s || o.b)) return o; } catch (x) {} return null; }
+function makeSnap(from, sig){
+  const d = invDetails(from || 'all');
+  return JSON.stringify({ s: d.invSeller || '', b: d.invBank || '', g: String(sig || '').trim() || mySigs().primary, d: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10) });
+}
 function invoiceHtml(sale){
-  const st = invDetails(sale.invFrom || regionOfPlace(sale.place)), nl = x => String(x || "").replace(/\r/g, "").replace(/^\s*\n|\n\s*$/g, "").trim().split("\n").map(y => y.trim()).filter((y, i, a) => a.length > 1 || y), seller = nl(st.invSeller), bank = nl(st.invBank);
-  const signer = String(sale.invSig || '').trim() || mySigs().primary;   // chosen on the sale, else my primary signature
+  const snap = invSnapOf(sale) || JSON.parse(makeSnap(sale.invFrom || regionOfPlace(sale.place), sale.invSig));
+  const st = { invSeller: snap.s, invBank: snap.b }, nl = x => String(x || "").replace(/\r/g, "").replace(/^\s*\n|\n\s*$/g, "").trim().split("\n").map(y => y.trim()).filter((y, i, a) => a.length > 1 || y), seller = nl(st.invSeller), bank = nl(st.invBank);
+  const signer = snap.g;
   const books = sale.lines.filter(l => l.book !== 'DONATION');
   const basic = books.reduce((t, l) => t + l.qty * l.price, 0), net = books.reduce((t, l) => t + l.amount, 0);
   const grand = net + sale.ship, multi = a => a.map((x, i) => i ? esc(x) : '<b>' + esc(x) + '</b>').join('<br>');
   const url = API.replace(/\/api\/?$/, '/verify') + '?i=' + encodeURIComponent(sale.id) + '&k=' + encodeURIComponent(sale.vk || '');
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
-  const today = new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10);
+  const today = snap.d;
   const row = (a, b, c) => '<tr><td>' + a + '</td><td class="r">' + (b || '') + '</td><td class="r">' + c + '</td></tr>';
   return (PRACTICE ? '<div class="iprac">PRACTICE SPACE: NOT A REAL INVOICE</div>' : '') +
     '<div class="ihead"><h1>SALES INVOICE</h1><table class="ino"><tr><td>Invoice No:</td><td><b>' + esc(sale.inv) + '</b></td></tr><tr><td>Date of Issue:</td><td>' + dotDate(sale.when) + '</td></tr></table>' +
@@ -1236,6 +1251,18 @@ function invoiceHtml(sale){
     '<div class="irow"><div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.billContact || sale.buyer || '') + '<br><br>Contact: ' + esc(sale.billPhone || '') + '<br><br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
       '<div class="ibox isign"><div style="flex:1"></div>Receiver’s Signature</div></div>' +
     '<p class="ifoot">This is a computer-generated invoice. Scan the QR code to check that it is genuine.</p>';
+}
+// The invoice on screen first (as it was made), with Edit and Download.
+async function invoiceView(sale){
+  if (!sale || !sale.inv) throw new Error('This sale has no invoice number.');
+  await loadScript('vendor/qrcode.js');
+  const ov = modal('Invoice ' + esc(sale.inv), '<div class="btns invbtns"><button type="button" class="btn" data-act="invEdit" data-id="' + sale.id + '">\u270E Edit</button>' +
+    '<button type="button" class="btn gold" data-act="invDownload" data-id="' + sale.id + '">\u2B07 Download</button></div>' +
+    '<div class="invprev"><div class="inv">' + invoiceHtml(sale) + '</div></div>', { wide: true, ok: false });
+  $('.cancel', ov).textContent = 'Close';
+  const fit = () => { const box = $('.invprev', ov), inv = $('.inv', box); if (!box.isConnected) return removeEventListener('resize', fit);
+    const k = Math.min(1, box.clientWidth / 794); inv.style.transform = 'scale(' + k + ')'; box.style.height = Math.ceil(inv.offsetHeight * k) + 'px'; };
+  fit(); addEventListener('resize', fit); document.fonts.load('40px "Invoice Sign"').then(fit);
 }
 async function invoicePdf(sale){
   if (!sale || !sale.inv) throw new Error('This sale has no invoice number.');
@@ -1400,8 +1427,15 @@ document.addEventListener('click', async e => {
       case 'editSale': { const s = D.saleById[id]; return s.lines.length === 1 && s.lines[0].book === 'DONATION' ? donationModal(s.place, s) : saleModal(s.place, { sale: s }); }
       case 'invoice': {
         // A sale from before invoices gets its number the first time (one row written).
-        if (!D.saleById[id].inv) await call('numberSale', { id });
-        return await invoicePdf(D.saleById[id]);
+        // The first time: a number (if it has none) and what it prints are fixed, in one row.
+        const s0 = D.saleById[id];
+        if (!s0.inv || !invSnapOf(s0)) await call('numberSale', { id, invSnap: makeSnap(s0.invFrom || regionOfPlace(s0.place), s0.invSig) });
+        return await invoiceView(D.saleById[id]);
+      }
+      case 'invDownload': return await invoicePdf(D.saleById[id]);
+      case 'invEdit': {
+        $$('#modals .ov').forEach(o => o.querySelector('.x').click());
+        const s = D.saleById[id]; saleModal(s.place, { sale: s, openInvoice: true }); return;
       }
       case 'invForAll': {
         if (!await sure('Change the invoice details for everyone?', 'Everyone who hasn\u2019t saved their own invoice details will see these on their invoices from now on. ' +
