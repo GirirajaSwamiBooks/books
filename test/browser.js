@@ -312,8 +312,12 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.fill('#sigRows .sigrow:nth-child(1) [name=sig]', 'Radhapadadhuli Dasi');
     await pg.click('[data-act=sigAdd]'); await pg.fill('#sigRows .sigrow:nth-child(2) [name=sig]', 'R. P. Dasi');
     await pg.click('[data-act=sigAdd]'); await pg.fill('#sigRows .sigrow:nth-child(3) [name=sig]', 'Gone Soon'); await pg.click('#sigRows .sigrow:nth-child(3) [data-act=sigDel]');
+    ok('my login signature starts with my login email', await pg.evaluate(() => document.querySelector('#sigRows .sigrow:nth-child(1) [name=sigE]').value === S.me.login));
+    await pg.fill('#sigRows .sigrow:nth-child(1) [name=sigM]', '+91 98765 43210'); await pg.fill('#sigRows .sigrow:nth-child(1) [name=sigE]', 'rpd@example.org');
     await pg.check('#sigRows .sigrow:nth-child(1) [name=sigPrimary]');
     await pg.click('text=Save my signatures'); await wait(400);
+    ok('a signature keeps the seller\u2019s mobile and email', await pg.evaluate(() => { const c = sigContact('Radhapadadhuli Dasi'); return c.m === '+91 98765 43210' && c.e === 'rpd@example.org'; }));
+    for (const w of [390, 1280]) { await pg.setViewportSize({ width: w, height: 900 }); await wait(150); ok('signatures fit at ' + w + 'px', await fits(pg)); await (await pg.$('#sigForm')).screenshot({ path: path.join(OUT, 'sig-contacts-' + w + '.png') }); }
     ok('several signatures save, one of them primary', await pg.evaluate(() => { const m = myInv(); return m.sig.join('|') === 'Radhapadadhuli Dasi|R. P. Dasi' && mySigs().primary === 'Radhapadadhuli Dasi'; }));
     await pg.check('#sigRows .sigrow:nth-child(2) [name=sigPrimary]'); await pg.click('text=Save my signatures'); await wait(400);
     ok('…and the primary can change', await pg.evaluate(() => mySigs().primary === 'R. P. Dasi' && document.querySelector('#sigRows .sigrow:nth-child(2) [name=sigPrimary]').checked));
@@ -332,6 +336,8 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('blank lines typed in Settings show on the invoice', await pg.evaluate(() => { const s = D.sales.find(x => x.inv), keep = S.settings['invr:R1'];
       S.settings['invr:R1'] = JSON.stringify({ invSeller: 'TRUST\nHouse 1\n\nContact: x', invBank: 'Bank\n\nIFSC' }); const h = invoiceHtml(s); S.settings['invr:R1'] = keep;
       return /House 1<br><br>Contact: x/.test(h) && /Bank<br><br>IFSC/.test(h); }));
+    ok('the invoice prints the signer\u2019s mobile and email, and no Receiver\u2019s Signature', await pg.evaluate(() => { const s = Object.assign({}, D.sales.find(x => x.inv), { invSnap: '', invSig: 'Radhapadadhuli Dasi' }); const h = invoiceHtml(s);
+      return /Mobile: \+91 98765 43210<br>Email: rpd@example.org/.test(h) && !/Receiver’s Signature/.test(h); }));
     ok('an invoice once made doesn\u2019t change when Settings or the person change', await pg.evaluate(() => { const s = Object.assign({}, D.sales.find(x => x.inv)); s.invSnap = makeSnap('R1', 'First Maker');
       const keep = S.settings['invr:R1']; S.settings['invr:R1'] = JSON.stringify({ invSeller: 'SOMEONE ELSE', invBank: 'x' }); const h = invoiceHtml(s); S.settings['invr:R1'] = keep;
       return /SOUTH INDIA BOOK TRUST/.test(h) && !/SOMEONE ELSE/.test(h) && /Signed digitally by First Maker/.test(h); }));

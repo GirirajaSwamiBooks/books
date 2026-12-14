@@ -299,7 +299,11 @@ var ACTIONS = {
   /* My signature names (Settings › Invoices › My signatures), one of them primary. In my own row. */
   saveMySignatures: function (r) {
     var mk = myInvKey_(r.me), mine = myInv_(settings_raw_()[mk]), seen = {};
-    mine.sig = (r.signers || []).map(function (x) { return clip_(x, 80); }).filter(function (x) { var k = x.toLowerCase(); if (!x || seen[k]) return false; return (seen[k] = true); }).slice(0, 10);
+    // Each signature: its name, and the seller's mobile and email printed with it ({ n, m, e }, or just a name).
+    var list = (r.signers || []).map(function (x) { return typeof x === 'object' && x ? { n: clip_(x.n, 80), m: clip_(x.m, 30), e: clip_(x.e, 80) } : { n: clip_(x, 80), m: '', e: '' }; })
+      .filter(function (x) { var k = x.n.toLowerCase(); if (!x.n || seen[k]) return false; return (seen[k] = true); }).slice(0, 10);
+    mine.sig = list.map(function (x) { return x.n; });
+    mine.sc = {}; list.forEach(function (x) { if (x.m || x.e) mine.sc[x.n.toLowerCase()] = { m: x.m, e: x.e }; });
     mine.p = Math.max(0, Math.min(mine.sig.length - 1, Number(r.primary) || 0));
     var before = {};
     if (!setRow_(mk, myInvStr_(mine), before)) return { noBump: true };
@@ -945,7 +949,7 @@ function myInv_(raw) {
   o = o && typeof o === 'object' ? o : {};
   if (o.invSeller !== undefined || o.invBank !== undefined || o.invSigner !== undefined)
     o = { d: { invSeller: o.invSeller || '', invBank: o.invBank || '' }, sig: o.invSigner ? [o.invSigner] : [] };
-  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0, seen: o.seen || {}, c: o.c || {} };
+  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0, seen: o.seen || {}, c: o.c || {}, sc: o.sc || {} };
 }
 // The last change to everyone's details for a region ('all' = the default): { by, login, at }.
 function invChange_(reg) {
@@ -960,6 +964,7 @@ function myInvStr_(o) {
   if (o.sig.length) { out.sig = o.sig; if (o.p) out.p = o.p; }
   if (o.seen && Object.keys(o.seen).length) out.seen = o.seen;
   if (o.c && Object.keys(o.c).length) out.c = o.c;
+  if (o.sc && Object.keys(o.sc).length) out.sc = o.sc;
   return Object.keys(out).length ? JSON.stringify(out) : '';
 }
 // Everyone's invoice details for a region (its own, else the default).

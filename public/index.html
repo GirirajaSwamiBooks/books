@@ -310,7 +310,9 @@ details.invd{margin-top:10px;border:1px solid var(--line);border-radius:10px;pad
 .invwho{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 #sigForm{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .sigh{margin:0 0 6px;font-size:16px}
-.sigrow{display:grid;grid-template-columns:auto 1fr var(--ctl);gap:8px;align-items:center;margin-bottom:8px}
+.sigrow{display:grid;grid-template-columns:auto 1fr var(--ctl);gap:8px;align-items:center;margin-bottom:14px}
+.sigrow .sigm{grid-column:2/4;grid-row:2}.sigrow .sige{grid-column:2/4;grid-row:3}
+@media (min-width:700px){.sigrow{grid-template-columns:auto 2fr 1.2fr 2fr var(--ctl)}.sigrow .sigm{grid-column:3;grid-row:1}.sigrow .sige{grid-column:4;grid-row:1}.sigrow [data-act=sigDel]{grid-column:5;grid-row:1}}
 .sigrow .btn{width:var(--ctl);height:var(--ctl);padding:0}
 .invinto{display:flex;gap:8px;align-items:flex-start;margin:2px 0 6px;cursor:pointer}
 .invinto input{margin-top:3px}
@@ -898,7 +900,7 @@ function invPanel(){
     : d.fromMyDefault ? 'Nothing is saved for ' + where + ' yet, so <b>your own</b> default details are used.'
     : d.fromDefault ? 'Nothing is saved for ' + where + ' yet, so the default details (all regions) are used.'
     : 'You are using <b>everyone\u2019s</b> invoice details for ' + where + '.';
-  const sigs = me.sig.length ? me.sig : [mySigs().primary], p = me.sig.length ? Math.min(me.p, me.sig.length - 1) : 0;
+  const sigs = me.sig.length ? me.sig : [mySigs().primary], p = me.sig.length ? Math.min(me.p, me.sig.length - 1) : 0;   // with none saved: my name, linked to my login email
   return '<form id="invForm"><p style="margin-top:0">Printed on your invoices. The first line of each box is printed in bold.</p>' +
     '<label class="f"><span>Region or custom settings</span><select class="in" name="invRegion">' + opt('all', 'All regions (default)') +
       regionsSorted().filter(g => !g.closed || g.id === reg).map(g => opt(g.id, g.name)).join('') + invNamedOpts(opt) + '</select></label>' +
@@ -909,12 +911,14 @@ function invPanel(){
       : '<button class="btn gold" type="submit">Save for me only</button><button type="button" class="btn" data-act="invForAll">Save for everyone</button>') +
       '<button type="button" class="btn" data-act="invNameAdd">+ Add custom settings</button></div></form>' +
     '<form id="sigForm"><h4 class="sigh">My signatures</h4><p style="margin-top:0">Printed after \u201cSigned digitally by\u201d. Your primary one is chosen for you on each sale; you can pick another there.</p>' +
-    '<div id="sigRows">' + sigs.map((x, i) => sigRow(x, i === p)).join('') + '</div>' +
+    '<div id="sigRows">' + sigs.map((x, i) => sigRow(x, i === p, sigContact(x))).join('') + '</div>' +
     '<div class="btns"><button type="button" class="btn sm" data-act="sigAdd">+ Add a signature</button></div>' +
     '<div class="btns"><button class="btn gold" type="submit">Save my signatures</button></div></form>';
 }
-const sigRow = (x, on) => '<div class="sigrow"><label class="sigp" title="Primary signature"><input type="radio" name="sigPrimary"' + (on ? ' checked' : '') + '> Primary</label>' +
-  '<input class="in" name="sig" maxlength="80" placeholder="Name as signed" value="' + esc(x || '') + '"><button type="button" class="btn sm" data-act="sigDel" aria-label="Remove">\u2715</button></div>';
+const sigRow = (x, on, c) => '<div class="sigrow"><label class="sigp" title="Primary signature"><input type="radio" name="sigPrimary"' + (on ? ' checked' : '') + '> Primary</label>' +
+  '<input class="in" name="sig" maxlength="80" placeholder="Name as signed" value="' + esc(x || '') + '"><button type="button" class="btn sm" data-act="sigDel" aria-label="Remove">\u2715</button>' +
+  '<input class="in sigm" name="sigM" type="tel" inputmode="tel" maxlength="30" placeholder="Mobile number" value="' + esc((c && c.m) || '') + '">' +
+  '<input class="in sige" name="sigE" type="email" maxlength="80" placeholder="Email address" value="' + esc((c && c.e) || '') + '"></div>';
 
 /* ---------- pop-up windows ---------- */
 function modal(title, body, opts){
@@ -1189,7 +1193,7 @@ function myInv(){
   o = o && typeof o === 'object' ? o : {};
   if (o.invSeller !== undefined || o.invBank !== undefined || o.invSigner !== undefined)
     o = { d: { invSeller: o.invSeller || '', invBank: o.invBank || '' }, sig: o.invSigner ? [o.invSigner] : [] };
-  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0, c: o.c || {} };
+  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0, c: o.c || {}, sc: o.sc || {} };
 }
 function sharedInv(reg){
   const st = S.settings; let x = null;
@@ -1253,9 +1257,16 @@ const invFormValues = f => ({ invSeller: f.elements.invSeller.value, invBank: f.
    bank details, the signature and the day it was signed. Later changes in Settings don't change it. */
 // (One made while Settings had no seller or bank details isn't fixed yet: the first Invoice tap fixes it.)
 function invSnapOf(sale){ try { const o = JSON.parse(sale.invSnap || 'null'); if (o && typeof o === 'object' && (o.s || o.b)) return o; } catch (x) {} return null; }
+// The mobile and email printed with a signature (Settings › My signatures).
+function sigContact(name){
+  const me = myInv(), c = me.sc[String(name || '').toLowerCase()];
+  if (c) return { m: c.m || '', e: c.e || '' };
+  return { m: '', e: String(name || '') === S.me.name && !me.sig.length ? S.me.login || '' : '' };
+}
 function makeSnap(from, sig){
   const d = invDetails(from || 'all');
-  return JSON.stringify({ s: d.invSeller || '', b: d.invBank || '', g: String(sig || '').trim() || mySigs().primary, d: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10) });
+  const g = String(sig || '').trim() || mySigs().primary, c = sigContact(g);
+  return JSON.stringify({ s: d.invSeller || '', b: d.invBank || '', g, gm: c.m, ge: c.e, d: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10) });
 }
 function invoiceHtml(sale){
   const snap = invSnapOf(sale) || JSON.parse(makeSnap(sale.invFrom || regionOfPlace(sale.place), sale.invSig));
@@ -1288,9 +1299,8 @@ function invoiceHtml(sale){
         : '<tr class="ipay"><td colspan="3"><b>Paid</b>' + (sale.pay ? ' by ' + esc(sale.pay) : '') + (sale.paidOn ? ' on ' + dotDate(sale.paidOn) : '') + '</td></tr>') +
       '</table></div>' +
     '<div class="irow"><div class="ibox"><div class="ih"><u>Our Bank Details for Payment</u></div><div class="ib">' + bank.map(esc).join('<br>') + '</div></div>' +
-      '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(today) + '</div></div></div>' +
-    '<div class="irow"><div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.billContact || sale.buyer || '') + '<br><br>Contact: ' + esc(sale.billPhone || '') + '<br><br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
-      '<div class="ibox isign"><div style="flex:1"></div>Receiver’s Signature</div></div>' +
+      '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(today) + (snap.gm ? '<br>Mobile: ' + esc(snap.gm) : '') + (snap.ge ? '<br>Email: ' + esc(snap.ge) : '') + '</div></div></div>' +
+    '<div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(sale.billContact || sale.buyer || '') + '<br>Contact: ' + esc(sale.billPhone || '') + '<br>Date of sale: ' + dotDate(sale.when) + '</div></div>' +
     '<p class="ifoot">This is a computer-generated invoice. Scan the QR code to check that it is genuine.</p>';
 }
 // The invoice on screen first (as it was made), with Edit and Download.
@@ -1491,7 +1501,7 @@ document.addEventListener('click', async e => {
         await call('deleteCustomInvoice', { id: INV_REG }); INV_REG = 'all'; return toast('Deleted');
       }
       case 'invNameAdd': return invNameAdd();
-      case 'sigAdd': { const box = $('#sigRows'); box.insertAdjacentHTML('beforeend', sigRow('', !box.children.length)); return $('#sigRows .sigrow:last-child [name=sig]').focus(); }
+      case 'sigAdd': { const box = $('#sigRows'); box.insertAdjacentHTML('beforeend', sigRow('', !box.children.length, null)); return $('#sigRows .sigrow:last-child [name=sig]').focus(); }
       case 'sigDel': { const row = b.closest('.sigrow'), was = $('[name=sigPrimary]', row).checked; row.parentNode.removeChild(row); const f = $('#sigRows [name=sigPrimary]'); if (was && f) f.checked = true; return; }
       case 'deleteSale': { const s = D.saleById[id]; if (!await sure('Delete this sale?', s.lines.map(l => l.book === 'DONATION' ? 'Donation' : l.qty + ' × ' + esc(bookName(l.book))).join(', ') + ' · ' + rs(s.total) + '. The books go back into stock.', 'Delete')) return; await call('deleteSale', { id }); return toast('Sale deleted'); }
       case 'markPaid': {
@@ -1554,8 +1564,8 @@ document.addEventListener('submit', async e => {
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'sigForm') return;
   e.preventDefault();
-  const rows = $$('#sigRows .sigrow').map(r => ({ v: $('[name=sig]', r).value.trim(), on: $('[name=sigPrimary]', r).checked })).filter(x => x.v);
-  try { await call('saveMySignatures', { signers: rows.map(x => x.v), primary: Math.max(0, rows.findIndex(x => x.on)) }); toast('Signatures saved'); } catch (x) { toast(x.message, true); }
+  const rows = $$('#sigRows .sigrow').map(r => ({ v: $('[name=sig]', r).value.trim(), m: $('[name=sigM]', r).value.trim(), e: $('[name=sigE]', r).value.trim(), on: $('[name=sigPrimary]', r).checked })).filter(x => x.v);
+  try { await call('saveMySignatures', { signers: rows.map(x => ({ n: x.v, m: x.m, e: x.e })), primary: Math.max(0, rows.findIndex(x => x.on)) }); toast('Signatures saved'); } catch (x) { toast(x.message, true); }
 });
 document.addEventListener('change', e => {
   if (e.target.name !== 'invRegion' || !e.target.closest('#invForm')) return;
