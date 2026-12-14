@@ -396,7 +396,9 @@ var ACTIONS = {
     // so it costs no extra write) and keeps it through edits. Numbers are never reused.
     var inv = pick_(old.length ? old[0] : {}, ['inv', 'invReg', 'invN', 'vk']);
     if (!inv.inv && invoicesOn_() && lines.some(function (l) { return l.book !== 'DONATION'; })) {
-      inv = nextInvoice_(place.id);
+      // "This invoice should be a part of <region>'s records": numbered in that region instead.
+      var into = r.invInto && r.invInto === r.invFrom && one_('Regions', String(r.invInto)) ? String(r.invInto) : place.id;
+      inv = nextInvoice_(into);
     }
     var bill = { billAddr: clip_(r.billAddr, 200), billGst: clip_(r.billGst, 20), billContact: clip_(r.billContact, 80), billPhone: clip_(r.billPhone, 30), billEmail: clip_(r.billEmail, 80),
       disc: disc || '', ship: ship || '', invFrom: clip_(r.invFrom, 20), invSig: clip_(r.invSig, 80) };

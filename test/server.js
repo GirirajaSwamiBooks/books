@@ -351,6 +351,9 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   const rs2 = A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid' });
   const k2 = A('state').state.sales.find(x => x.id === rs2.id).vk;
   ok('the check page names the region’s seller', ask({ action: 'verifyInvoice', id: rs2.id, k: k2 }).seller === 'VRINDAVAN TRUST' && ask({ action: 'verifyInvoice', id: rs.id, k: rsRow.vk }).seller === 'SRI GIRIRAJ TRUST');
+  const mb = A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid', invFrom: RM, invInto: RM });
+  ok('"part of another region\u2019s records" numbers it there', /^Mumbai \d+$/.test(mb.inv), mb.inv);
+  ok('…only when that region\u2019s details are chosen', /^Vrindavan/.test(A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid', invFrom: 'all', invInto: RM }).inv));
   // An older own row ({ invSeller, invBank, invSigner }) still reads.
   db.exec("UPDATE rec SET data = json_set(data, '$.value', ?) WHERE tab = 'Settings' AND json_extract(data, '$.key') = 'inv:gita@gmail.com'", JSON.stringify({ invSeller: 'OLD', invBank: 'B', invSigner: 'Old Sig' }));
   A('saveMySignatures', { signers: ['Old Sig', 'New Sig'], primary: 0 });

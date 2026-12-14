@@ -135,7 +135,12 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('the sale total takes off the discount and adds the courier', await pg.evaluate(() => { const want = Math.round((D.books.B2.price * 1 + D.books.B3.price * 3) * 75) / 100 + 40; return document.querySelector('#saleTotal').textContent.replace(/[^\d.]/g, '') == want; }));
     ok('the sale picks its region\u2019s invoice details and my signature', await pg.evaluate(() => document.querySelector('.modal [name=invFrom]').value === 'R1' && document.querySelector('.modal [name=invSig]').value === mySigs().primary && document.querySelector('.modal [name=invFrom] option[value=all]').textContent === 'All regions (default)'));
     ok('390px: sale window with invoice details fits', await fits(pg));
+    await pg.evaluate(() => { D.places.RX = { id: 'RX', name: 'Gargaon', type: 'region', region: 'RX' }; const x = document.querySelector('.modal [name=invFrom]'); x.add(new Option('Gargaon', 'RX')); x.value = 'RX'; x.dispatchEvent(new Event('change', { bubbles: true })); });
+    ok('another region\u2019s details offer "part of its records"', await pg.isVisible('.modal .invinto >> text=This invoice should be a part of Gargaon\u2019s records') && await pg.evaluate(() => !document.querySelector('.modal [name=invInto]').checked));
+    ok('390px: the tick box fits', await fits(pg));
     await (await pg.$('.modal details.invd')).screenshot({ path: path.join(OUT, 'sale-invoice-choices.png') });
+    await pg.evaluate(() => { const x = document.querySelector('.modal [name=invFrom]'); x.value = 'R1'; x.dispatchEvent(new Event('change', { bubbles: true })); x.remove(x.length - 1); delete D.places.RX; });
+    ok('…and hides it for the sale\u2019s own region', await pg.evaluate(() => document.querySelector('.modal .invinto').hidden));
     await shot(pg, 'p-sale-invoice-details');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('pending sale saved, 25% off', await pg.evaluate(() => S.sales.some(s => s.status === 'pending' && s.buyer === 'Ramesh') && S.sales.filter(s => s.buyer === 'Ramesh').reduce((t, s) => t + s.amount + s.ship, 0) === 602.5));
@@ -319,6 +324,9 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('a sale in that region prints its details; one set to All regions prints the default', await pg.evaluate(async () => { await loadScript('vendor/qrcode.js'); const s = D.sales.find(x => x.inv);
       return /SOUTH INDIA BOOK TRUST/.test(invoiceHtml(s)) && /SRI GIRIRAJ MAHARAJ/.test(invoiceHtml(Object.assign({}, s, { invFrom: 'all' }))) && /R\. P\. Dasi/.test(invoiceHtml(Object.assign({}, s, { invSig: 'R. P. Dasi' }))); }));
     await pg.evaluate(() => { const x = document.querySelector('#invForm [name=invRegion]'); x.value = 'all'; x.dispatchEvent(new Event('change', { bubbles: true })); }); await wait(150);
+    ok('blank lines typed in Settings show on the invoice', await pg.evaluate(() => { const s = D.sales.find(x => x.inv), keep = S.settings['invr:R1'];
+      S.settings['invr:R1'] = JSON.stringify({ invSeller: 'TRUST\nHouse 1\n\nContact: x', invBank: 'Bank\n\nIFSC' }); const h = invoiceHtml(s); S.settings['invr:R1'] = keep;
+      return /House 1<br><br>Contact: x/.test(h) && /Bank<br><br>IFSC/.test(h); }));
     await pg.evaluate(() => { const s = D.sales.find(x => x.inv); s.invFrom = 'all'; });
     await shot(pg, 'c-settings');
     ok('1280px: settings fit', await fits(pg));
