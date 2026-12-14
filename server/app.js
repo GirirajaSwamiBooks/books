@@ -16,7 +16,7 @@ var SESSION_DAYS = 60;                     // how long a sign-in lasts on a devi
 
 /* Each tab: [key used by the app, column heading in the Sheet] */
 export var TABS = {
-  'People':      [['name','Name'],['login','Google account (email)'],['added','Added'],['active','Active']],
+  'People':      [['name','Name'],['login','Google account (email)'],['added','Added'],['active','Active'],['access','Access']],   // access: '' / universal, or readonly
   'Books':       [['id','Book ID'],['title','Title'],['lang','Language'],['price','Price (₹)'],['active','Active'],['added','Added'],['deleted','Deleted']],
   'Regions':     [['id','Region ID'],['name','Name'],['closed','Closed'],['added','Added']],
   'Events':      [['id','Event ID'],['region','Region ID'],['name','Name'],['start','Start'],['end','End'],['closed','Closed'],['added','Added']],
@@ -74,6 +74,8 @@ function handle_(req) {
     var me = PRACTICE_ ? (req.asLogin ? person_(norm_(req.asLogin)) : null) : who_(req.token);
     if (!me) return { ok: false, signedOut: true, error: 'Please sign in again.' };
     req.me = me;
+    // Read only: can look at everything, change nothing.
+    if (readOnly_(me) && !READ_OK[a]) return { ok: false, readOnly: true, error: 'You have read-only access, so you can look at everything but not change anything.' };
   }
   if (a === 'state' || a === 'hello' || a === 'log' || a === 'ver' || a === 'sheetExport' || a === 'verifyInvoice') return ACTIONS[a](req);
   ensure_();
@@ -84,6 +86,9 @@ function handle_(req) {
   return res;
 }
 
+// What someone with read-only access may still ask for (nothing here writes a record).
+var READ_OK = { hello: 1, ver: 1, signIn: 1, signOut: 1, state: 1, log: 1, sheetExport: 1, sheetInfo: 1, verifyInvoice: 1 };
+function readOnly_(p) { return !!p && p.access === 'readonly'; }
 var ACTIONS = {
   hello: function (r) {
     ensure_();
@@ -167,8 +172,18 @@ var ACTIONS = {
 
   /* --- people --- */
   addPerson: function (r) {
-    var p = newPerson_(r.name, r.email);
-    logIt_(r.me.name, 'Added ' + p.name + ' (' + p.login + ')', 'P:' + p.login, { t: 'person-add', login: p.login });
+    var acc = r.access === 'readonly' ? 'readonly' : 'universal';
+    var p = newPerson_(r.name, r.email, acc);
+    logIt_(r.me.name, 'Added ' + p.name + ' (' + p.login + ')' + (acc === 'readonly' ? ', read only' : ', universal access'), 'P:' + p.login, { t: 'person-add', login: p.login });
+  },
+  /* Access (People page, Universal people only): 'universal' (everything, and who may do what) or 'readonly'. */
+  setAccess: function (r) {
+    var p = person_(norm_(r.login)), acc = r.access === 'readonly' ? 'readonly' : 'universal';
+    if (!p) throw new Error('No such login.');
+    if ((p.access === 'readonly' ? 'readonly' : 'universal') === acc) return { noBump: true };
+    if (acc === 'readonly' && !people_().some(function (x) { return x.login !== p.login && !readOnly_(x); })) throw new Error('Someone must keep Universal access.');
+    p.access = acc; put_('People', p);
+    logIt_(r.me.name, (acc === 'readonly' ? 'Made ' + p.name + ' read only' : 'Gave ' + p.name + ' universal access'), 'P:' + p.login);
   },
   removePerson: function (r) { removePerson_(norm_(r.login), r.me); },
 
@@ -827,9 +842,10 @@ function state_(me) {
     ver: ver_(),
     sheetUrl: DB.getProp('sheetUrl') || '',              // practice shows the live spreadsheet's link too (copied, read only)
     practice: PRACTICE_ ? { copiedAt: DB.getProp('practiceCopiedAt') || '' } : null,
-    me: { name: me.name, login: me.login },
+    me: { name: me.name, login: me.login, access: readOnly_(me) ? 'readonly' : 'universal' },
     settings: settings_(),
-    people: people_().map(function (p) { return { name: p.name, login: p.login }; }),
+    // Read only doesn't see the People page: names only (for who recorded what), no logins or access.
+    people: people_().map(function (p) { return readOnly_(me) ? { name: p.name } : { name: p.name, login: p.login, access: readOnly_(p) ? 'readonly' : 'universal' }; }),
     books: strip(rows_('Books').filter(live), ['id', 'title', 'lang', 'price', 'active']),
     regions: strip(rows_('Regions'), ['id', 'name', 'closed']),
     events: strip(rows_('Events'), ['id', 'region', 'name', 'start', 'end', 'closed']),
@@ -988,14 +1004,14 @@ function bookMap_() { var m = {}; rows_('Books').forEach(function (b) { if (b.de
 function people_() { return rows_('People').filter(function (p) { return p.active !== 'no' && p.login; }); }
 function person_(login) { return people_().filter(function (p) { return p.login === login; })[0]; }
 
-function newPerson_(name, email) {
+function newPerson_(name, email, access) {
   name = clip_(name, 60); email = norm_(email);
   if (!name) throw new Error('Please write the person\u2019s name.');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Please write the Google account they sign in with, for example name@gmail.com.');
   if (person_(email)) throw new Error(email + ' is already on the list.');
   var gone = rows_('People').filter(function (p) { return p.login === email; })[0];
-  if (gone) { gone.name = name; gone.active = 'yes'; put_('People', gone); return gone; }
-  var p = { name: name, login: email, added: now_(), active: 'yes' };
+  if (gone) { gone.name = name; gone.active = 'yes'; if (access) gone.access = access; put_('People', gone); return gone; }
+  var p = { name: name, login: email, added: now_(), active: 'yes', access: access || '' };
   add_('People', p);
   return p;
 }

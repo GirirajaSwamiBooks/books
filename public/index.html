@@ -276,6 +276,9 @@ textarea.in{min-height:90px;resize:vertical}
 .invprev{overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#fff}
 .invprev .inv{transform-origin:0 0}
 .invbtns{margin:0 0 10px}
+#roBar{background:#fff4d6;border-bottom:1px solid var(--line);color:#6b4a00;text-align:center;padding:6px 12px;font-size:14px}
+html.ro .btn[data-act]:not([data-act=showMore]):not([data-act=logMore]):not([data-act=reloadLog]):not([data-act=invoice]):not([data-act=invDownload]):not([data-act=expCsv]):not([data-act=salesCsv]):not([data-act=logTog]),
+html.ro [data-nav=people], html.ro main form button[type=submit], html.ro main form .btns, html.ro .card[data-act]{display:none!important}
 .invcmp h4{margin:8px 0 6px;font-size:15px}
 .invcmp .lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
 .invcmp .txt{white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;min-height:40px;font-size:14px;overflow-wrap:anywhere}
@@ -310,6 +313,7 @@ details.invd{margin-top:10px;border:1px solid var(--line);border-radius:10px;pad
 .invwho{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 #sigForm{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .sigh{margin:0 0 6px;font-size:16px}
+.acc{width:auto;max-width:150px}
 .sigrow{display:grid;grid-template-columns:auto 1fr var(--ctl);gap:8px;align-items:center;margin-bottom:14px}
 .sigrow .sigm{grid-column:2/4;grid-row:2}.sigrow .sige{grid-column:2/4;grid-row:3}
 @media (min-width:700px){.sigrow{grid-template-columns:auto 2fr 1.2fr 2fr var(--ctl)}.sigrow .sigm{grid-column:3;grid-row:1}.sigrow .sige{grid-column:4;grid-row:1}.sigrow [data-act=sigDel]{grid-column:5;grid-row:1}}
@@ -488,7 +492,16 @@ async function call(action, data, quiet){
     if (!quiet) { busy--; if (!busy) setStatus('', 'Up to date · ' + nowHM()); }
   }
 }
-function take(st){ S = st; LOGSTALE = true; derive(); render(); if (INVOICES) setTimeout(invCheck, 800); }
+// Read only (People › Access): sees everything, changes nothing. The server refuses changes too.
+const RO = () => !!(S && S.me && S.me.access === 'readonly');
+const RO_OK = { showMore: 1, logTog: 1, logMore: 1, reloadLog: 1, invoice: 1, invDownload: 1, expCsv: 1, salesCsv: 1, expPlace: 1 };
+function roBar(){
+  document.documentElement.classList.toggle('ro', RO());
+  let bar = $('#roBar');
+  if (RO() && !bar) { bar = document.createElement('div'); bar.id = 'roBar'; bar.textContent = 'Read only: you can look at everything, but not change anything.'; $('#main').before(bar); }
+  if (!RO() && bar) bar.parentNode.removeChild(bar);
+}
+function take(st){ S = st; LOGSTALE = true; derive(); roBar(); render(); if (INVOICES) setTimeout(invCheck, 800); }
 
 /* ---------- working things out ---------- */
 function derive(){
@@ -569,6 +582,7 @@ function render(){
   const m = $('#main');
   const keep = window.scrollY;
   const pages = { home: pgHome, region: pgPlace, event: pgPlace, books: pgBooks, expenses: pgExpenses, people: pgPeople, log: pgLog, settings: pgSettings };
+  if (RO()) delete pages.people;   // read only: no People page
   m.innerHTML = (pages[r.page] || pgHome)(place);
   window.scrollTo(0, keep);
   if (r.page === 'log' && (!LOG || LOGSTALE)) loadLog();
@@ -812,8 +826,9 @@ function pgExpenses(){
 function pgPeople(){
   const body = '<div class="rows">' + S.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p =>
     '<div class="row"><div class="main"><b>' + esc(p.name) + '</b>' + (p.login === S.me.login ? ' <span class="tag">you</span>' : '') + '<div class="sm">' + esc(p.login) + '</div></div>' +
+    ('<select class="in acc" data-login="' + esc(p.login) + '" aria-label="Access"><option value="universal"' + (p.access !== 'readonly' ? ' selected' : '') + '>Universal</option><option value="readonly"' + (p.access === 'readonly' ? ' selected' : '') + '>Read only</option></select>') +
     (p.login === S.me.login ? '' : '<button class="btn red sm" data-act="removePerson" data-id="' + esc(p.login) + '">Remove</button>') + '</div>').join('') + '</div>' +
-    '<p style="color:var(--muted);font-size:13px;margin:12px 0 0">Everyone on this list signs in with their own Google account and can do everything in the app. Removing someone stops them signing in; everything they recorded stays.</p>';
+    '<p style="color:var(--muted);font-size:13px;margin:12px 0 0">Everyone on this list signs in with their own Google account. <b>Universal</b> can do everything, including who may do what. <b>Read only</b> can look at everything but change nothing. Removing someone stops them signing in; everything they recorded stays.</p>';
   return crumbs(null) + '<div class="grid">' + panel('People', body, { full: true, n: S.people.length, tools: '<button class="btn gold sm" data-act="addPerson">＋ Add a Person</button>' }) + '</div>';
 }
 
@@ -1438,8 +1453,9 @@ function expenseModal(placeId, id){
 function personModal(){
   modal('＋ Add a Person', '<label class="f"><span>Name</span><input class="in" name="name" maxlength="60" autofocus></label>' +
     '<label class="f"><span>Their Google account (email)</span><input class="in" name="email" type="email" autocapitalize="none" autocomplete="off" maxlength="120" placeholder="name@gmail.com"></label>' +
+    '<label class="f"><span>Access</span><select class="in" name="access"><option value="readonly" selected>Read only (can look, can\u2019t change)</option><option value="universal">Universal (everything, including who may do what)</option></select></label>' +
     '<p style="color:var(--muted);font-size:13px;margin:0">Then send them the app link. They press <b>Sign in with Google</b> and choose this account.</p>',
-    { ok: 'Add person', onOk: async form => { await call('addPerson', { name: val(form, 'name'), email: val(form, 'email') }); return 'Added'; } });
+    { ok: 'Add person', onOk: async form => { await call('addPerson', { name: val(form, 'name'), email: val(form, 'email'), access: val(form, 'access') }); return 'Added'; } });
 }
 
 /* ---------- one listener for every button ---------- */
@@ -1450,6 +1466,7 @@ document.addEventListener('click', async e => {
   if (!b || b.disabled) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (b.tagName === 'A') e.preventDefault();
+  if (RO() && !RO_OK[a] && !b.closest('#pwa') && !b.closest('#toast')) return toast('You have read-only access, so you can look at everything but not change anything.', true);
   try {
     switch (a) {
       case 'addRegion': return regionModal();
@@ -1480,7 +1497,8 @@ document.addEventListener('click', async e => {
         // A sale from before invoices gets its number the first time (one row written).
         // The first time: a number (if it has none) and what it prints are fixed, in one row.
         const s0 = D.saleById[id];
-        if (!s0.inv || !invSnapOf(s0)) await call('numberSale', { id, invSnap: makeSnap(s0.invFrom || regionOfPlace(s0.place), s0.invSig) });
+        if (RO() && !s0.inv) return toast('This sale\u2019s invoice hasn\u2019t been made yet. Someone with Universal access can make it.', true);
+        if (!RO() && (!s0.inv || !invSnapOf(s0))) await call('numberSale', { id, invSnap: makeSnap(s0.invFrom || regionOfPlace(s0.place), s0.invSig) });
         return await invoiceView(D.saleById[id]);
       }
       case 'invDownload': return await invoicePdf(D.saleById[id]);
@@ -1566,6 +1584,13 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const rows = $$('#sigRows .sigrow').map(r => ({ v: $('[name=sig]', r).value.trim(), m: $('[name=sigM]', r).value.trim(), e: $('[name=sigE]', r).value.trim(), on: $('[name=sigPrimary]', r).checked })).filter(x => x.v);
   try { await call('saveMySignatures', { signers: rows.map(x => ({ n: x.v, m: x.m, e: x.e })), primary: Math.max(0, rows.findIndex(x => x.on)) }); toast('Signatures saved'); } catch (x) { toast(x.message, true); }
+});
+document.addEventListener('change', async e => {
+  if (!e.target.matches('select.acc')) return;
+  const p = S.people.find(x => x.login === e.target.dataset.login), to = e.target.value;
+  if (to === 'readonly' && p.login === S.me.login && !await sure('Make yourself read only?', 'You won\u2019t be able to change anything, or give access back to yourself.', 'Make me read only')) { e.target.value = 'universal'; return; }
+  try { await call('setAccess', { login: p.login, access: to }); toast(p.name + (to === 'readonly' ? ' is now read only' : ' now has universal access')); }
+  catch (x) { e.target.value = p.access; toast(x.message, true); }
 });
 document.addEventListener('change', e => {
   if (e.target.name !== 'invRegion' || !e.target.closest('#invForm')) return;

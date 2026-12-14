@@ -397,6 +397,28 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('an older own row is carried over', sg.d.invSeller === 'OLD' && sg.sig.join() === 'Old Sig,New Sig');
 }
 
+// Access: Universal (everything, and who may do what) or Read only (looks, changes nothing).
+{
+  const changes = () => db.exec('SELECT total_changes() AS c')[0].c;
+  ok('people start with universal access', A('state').state.me.access === 'universal');
+  A('addPerson', { name: 'Reader', email: 'reader@gmail.com', access: 'readonly' });
+  const tokR = ask({ action: 'signIn', idToken: await db.google('reader@gmail.com', 'Reader') }).token;
+  const R = (action, d) => ask(Object.assign({ action, token: tokR }, d));
+  const st = R('state');
+  ok('a read-only person can see everything', st.ok && st.state.me.access === 'readonly' && st.state.books.length > 0 && A('state').state.people.find(p => p.login === 'reader@gmail.com').access === 'readonly');
+  const w = changes();
+  const tries = [R('saveBook', { book: { title: 'X', lang: 'English', price: 1 } }), R('saveSettings', { settings: { appName: 'X' } }), R('addPerson', { name: 'Y', email: 'y@gmail.com' }), R('setAccess', { login: 'reader@gmail.com', access: 'universal' }), R('saveMySignatures', { signers: ['Me'] })];
+  ok('…but can change nothing', tries.every(x => !x.ok && x.readOnly) && changes() === w);
+  ok('…and can still check an invoice and read the log', R('log').ok !== false);
+  ok('…and sees no logins or access (no People page)', R('state').state.people.every(p => p.name && !p.login && !p.access));
+  A('setAccess', { login: 'reader@gmail.com', access: 'universal' });
+  ok('a universal person can give universal access', R('state').state.me.access === 'universal' && R('saveMySignatures', { signers: ['Reader'] }).ok);
+  A('setAccess', { login: 'reader@gmail.com', access: 'readonly' });
+  ok('…and take it away', !R('saveMySignatures', { signers: ['R2'] }).ok);
+  const ppl = A('state').state.people.filter(p => p.access === 'universal' && p.login !== 'gita@gmail.com');
+  ppl.forEach(p => A('setAccess', { login: p.login, access: 'readonly' }));
+  ok('the last universal person can\u2019t be made read only', !A('setAccess', { login: 'gita@gmail.com', access: 'readonly' }).ok);
+}
 ok('sign out ends the session', A('signOut').ok && A('state').signedOut);
 t.forEach(([n, k]) => console.log((k ? 'PASS ' : 'FAIL ') + n));
 if (t.some(x => !x[1])) process.exitCode = 1;
