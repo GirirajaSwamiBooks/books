@@ -195,7 +195,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('390px: a customer’s records fit', await fits(pg));
     await shot(pg, 'p-customer');
     await pg.tap('[data-act=custStatement]'); await pg.waitForSelector('.modal .invprev .inv', { timeout: 10000 }); await wait(300);
-    ok('the statement lists everything with the total and what is still to be paid', await pg.evaluate(() => { const t = document.querySelector('.modal .invprev').textContent; return /STATEMENT OF ACCOUNT/.test(t) && /Ramesh/.test(t) && /Kondhwa/.test(t) && document.querySelectorAll('.modal .istmt tbody tr').length >= 4 && /STILL TO BE PAID/.test(t); }));
+    ok('the statement lists everything with the total and what is still to be paid', await pg.evaluate(() => { const t = document.querySelector('.modal .invprev').textContent; return /STATEMENT OF ACCOUNT/.test(t) && /Ramesh/.test(t) && /Kondhwa/.test(t) && document.querySelectorAll('.modal .istmt tbody tr').length >= 4 && /STILL TO BE PAID/.test(t) && /Receiver’s Details/.test(t) && /Name: Krishnakatha Das/.test(t) && /Contact: 09689880781/.test(t); }));
     ok('390px: the statement preview fits', await fits(pg));
     await pg.screenshot({ path: path.join(OUT, 'p-statement.png') });
     { const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), pg.tap('.modal [data-act=stmtDownload]')]);

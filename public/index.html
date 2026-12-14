@@ -937,7 +937,7 @@ document.addEventListener('click', e => { const r = e.target.closest('[data-cust
 function statementHtml(c, list){
   const d = invDetails(cfInvFrom(c, list)), sg = mySigs(), signer = CF.sig && sg.list.includes(CF.sig) ? CF.sig : sg.primary;
   const nl = x => String(x || '').replace(/\r/g, '').replace(/^\s*\n|\n\s*$/g, '').trim().split('\n').map(y => y.trim()).filter((y, i, a) => a.length > 1 || y), seller = nl(d.invSeller), bank = nl(d.invBank);
-  const multi = a => a.map((x, i) => i ? esc(x) : '<b>' + esc(x) + '</b>').join('<br>'), det = c.d || {};
+  const multi = a => a.map((x, i) => i ? esc(x) : '<b>' + esc(x) + '</b>').join('<br>'), det = c.d || {}, sc = sigContact(signer);
   const old = list.slice().reverse(), day = today();
   let basic = 0, net = 0, ship = 0, due = 0, n = 0, rows = '';
   old.forEach(s => {
@@ -964,7 +964,8 @@ function statementHtml(c, list){
       (due ? '<tr class="ipay due"><td colspan="3"><b>STILL TO BE PAID:</b> ₹' + money(due) + '</td></tr>' : '<tr class="ipay"><td colspan="3"><b>All paid</b></td></tr>') +
       '</table></div>' +
     '<div class="irow"><div class="ibox"><div class="ih"><u>Our Bank Details for Payment</u></div><div class="ib">' + bank.map(esc).join('<br>') + '</div></div>' +
-      '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(day) + '</div></div></div>' +
+      '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(day) + (sc.m ? '<br>Mobile: ' + esc(sc.m) : '') + (sc.e ? '<br>Email: ' + esc(sc.e) : '') + '</div></div></div>' +
+    '<div class="ibox"><div class="ih"><u>Receiver’s Details</u></div><div class="ib">Name: ' + esc(det.billContact || c.name) + '<br>Contact: ' + esc(det.billPhone || '') + '<br>Period: ' + period + '</div></div>' +
     '<p class="ifoot">This is a computer-generated statement of the sales listed above.</p>';
 }
 const stmtName = c => ('Statement ' + c.name + ' ' + today()).replace(/[\\/:*?"<>|]+/g, '');
