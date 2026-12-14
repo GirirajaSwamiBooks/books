@@ -891,21 +891,23 @@ function pgSettings(){
 /* Settings › Invoices: the details for a region (or all regions), and my signature names. */
 let INV_REG = 'all';
 function invPanel(){
-  if (INV_REG !== 'all' && !D.places[INV_REG]) INV_REG = 'all';
-  const reg = INV_REG, d = invDetails(reg), where = reg === 'all' ? 'all regions' : esc(D.places[reg].name), me = myInv();
+  if (INV_REG !== 'all' && !invName(INV_REG)) INV_REG = 'all';
+  const reg = INV_REG, d = invDetails(reg), where = esc(invName(reg)), me = myInv(), custom = !!me.c[reg];
   const opt = (v, t) => '<option value="' + esc(v) + '"' + (v === reg ? ' selected' : '') + '>' + esc(t) + '</option>';
-  const who = d.own ? '<span>You are using <b>your own</b> invoice details for ' + where + '.</span><button type="button" class="btn sm" data-act="invUseAll">Use everyone\u2019s instead</button>'
+  const who = custom ? 'These are your custom settings \u201c<b>' + where + '</b>\u201d. Only you see them in your drop-downs.' : d.own ? '<span>You are using <b>your own</b> invoice details for ' + where + '.</span><button type="button" class="btn sm" data-act="invUseAll">Use everyone\u2019s instead</button>'
     : d.fromMyDefault ? 'Nothing is saved for ' + where + ' yet, so <b>your own</b> default details are used.'
     : d.fromDefault ? 'Nothing is saved for ' + where + ' yet, so the default details (all regions) are used.'
     : 'You are using <b>everyone\u2019s</b> invoice details for ' + where + '.';
   const sigs = me.sig.length ? me.sig : [mySigs().primary], p = me.sig.length ? Math.min(me.p, me.sig.length - 1) : 0;
   return '<form id="invForm"><p style="margin-top:0">Printed on your invoices. The first line of each box is printed in bold.</p>' +
-    '<label class="f"><span>Region</span><select class="in" name="invRegion">' + opt('all', 'All regions (default)') +
-      regionsSorted().filter(g => !g.closed || g.id === reg).map(g => opt(g.id, g.name)).join('') + '</select></label>' +
-    '<p class="invwho">' + (d.own ? who : '<span>' + who + '</span>') + '</p>' +
+    '<label class="f"><span>Region or custom settings</span><select class="in" name="invRegion">' + opt('all', 'All regions (default)') +
+      regionsSorted().filter(g => !g.closed || g.id === reg).map(g => opt(g.id, g.name)).join('') + invNamedOpts(opt) + '</select></label>' +
+    '<p class="invwho">' + (d.own && !custom ? who : '<span>' + who + '</span>') + '</p>' +
     '<div class="two"><label class="f"><span>Seller (name, address, contacts)</span><textarea class="in" name="invSeller" rows="7" placeholder="SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST&#10;House #160, Raman Reti Bageecha, …&#10;Contact: …&#10;Email: …">' + esc(d.invSeller) + '</textarea></label>' +
     '<label class="f"><span>Bank details for payment</span><textarea class="in" name="invBank" rows="7" placeholder="Account Name: …&#10;Bank: …&#10;IFSC Code: …&#10;PAN: …">' + esc(d.invBank) + '</textarea></label></div>' +
-    '<div class="btns"><button class="btn gold" type="submit">Save for me only</button><button type="button" class="btn" data-act="invForAll">Save for everyone</button></div></form>' +
+    '<div class="btns">' + (custom ? '<button class="btn gold" type="submit">Save</button><button type="button" class="btn red" data-act="invNameDel">Delete these</button>'
+      : '<button class="btn gold" type="submit">Save for me only</button><button type="button" class="btn" data-act="invForAll">Save for everyone</button>') +
+      '<button type="button" class="btn" data-act="invNameAdd">+ Add custom settings</button></div></form>' +
     '<form id="sigForm"><h4 class="sigh">My signatures</h4><p style="margin-top:0">Printed after \u201cSigned digitally by\u201d. Your primary one is chosen for you on each sale; you can pick another there.</p>' +
     '<div id="sigRows">' + sigs.map((x, i) => sigRow(x, i === p)).join('') + '</div>' +
     '<div class="btns"><button type="button" class="btn sm" data-act="sigAdd">+ Add a signature</button></div>' +
@@ -1154,9 +1156,9 @@ function invoiceFields(old, placeId){
     '<div class="two"><label class="f"><span>Discount (%)</span><input class="in" name="disc" type="number" inputmode="decimal" min="0" max="100" step="any" value="' + v('disc') + '"></label>' +
     '<label class="f"><span>Courier charges (₹)</span><input class="in" name="ship" type="number" inputmode="decimal" min="0" step="any" value="' + v('ship') + '"></label></div>' +
     '<div class="two"><label class="f"><span>Invoice details from</span><select class="in" name="invFrom">' + opt('all', 'All regions (default)', from === 'all') +
-      regionsSorted().filter(g => !g.closed || g.id === from).map(g => opt(g.id, g.name, g.id === from)).join('') + '</select></label>' +
+      regionsSorted().filter(g => !g.closed || g.id === from).map(g => opt(g.id, g.name, g.id === from)).join('') + invNamedOpts((v, t) => opt(v, t, v === from)) + (/^C/.test(from) && !myInv().c[from] ? opt(from, 'Custom settings of whoever made it', true) : '') + '</select></label>' +
     '<label class="f"><span>Signed by</span><select class="in" name="invSig">' + sigs.map(x => opt(x, x, x === sig)).join('') + '</select></label></div>' +
-    '<label class="invinto"' + (from === 'all' || from === regionOfPlace(placeId) ? ' hidden' : '') + '><input type="checkbox" name="invInto"' +
+    '<label class="invinto"' + (!isRegion(from) || from === regionOfPlace(placeId) ? ' hidden' : '') + '><input type="checkbox" name="invInto"' +
       (old && old.inv ? ' disabled' + (old.invReg === from ? ' checked' : '') : '') + '> <span>' + invIntoWords(from, old) + '</span></label></details>';
 }
 // The tick box under "Invoice details from" when another region is chosen.
@@ -1167,7 +1169,7 @@ function invIntoWords(from, old){
 function invIntoSync(form, placeId, old){
   const box = form.querySelector('.invinto'); if (!box) return;
   const from = val(form, 'invFrom');
-  box.hidden = from === 'all' || from === regionOfPlace(placeId);
+  box.hidden = !isRegion(from) || from === regionOfPlace(placeId);
   if (!box.hidden) $('span', box).innerHTML = invIntoWords(from, old);
   if (old && old.inv) $('input', box).checked = old.invReg === from;
 }
@@ -1187,7 +1189,7 @@ function myInv(){
   o = o && typeof o === 'object' ? o : {};
   if (o.invSeller !== undefined || o.invBank !== undefined || o.invSigner !== undefined)
     o = { d: { invSeller: o.invSeller || '', invBank: o.invBank || '' }, sig: o.invSigner ? [o.invSigner] : [] };
-  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0 };
+  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0, c: o.c || {} };
 }
 function sharedInv(reg){
   const st = S.settings; let x = null;
@@ -1196,7 +1198,9 @@ function sharedInv(reg){
 }
 function invDetails(reg){
   reg = reg || 'all';
-  const me = myInv(), mine = reg === 'all' ? me.d : me.r[reg];
+  const me = myInv();
+  if (me.c[reg]) return { own: true, custom: true, invSeller: me.c[reg].invSeller || '', invBank: me.c[reg].invBank || '' };
+  const mine = reg === 'all' ? me.d : me.r[reg];
   if (mine) return { own: true, invSeller: mine.invSeller || '', invBank: mine.invBank || '' };
   const sh = sharedInv(reg);
   if (!sh.set && me.d) return { own: false, fromMyDefault: true, invSeller: me.d.invSeller || '', invBank: me.d.invBank || '' };
@@ -1204,6 +1208,9 @@ function invDetails(reg){
 }
 /* Someone changed everyone's details for a region where I keep my own: ask me (once per change) to
    review them, then Keep my custom settings or Accept the changes (one write to my own row). */
+// My own named custom settings (Settings › Invoices › + Add custom settings), in my drop-downs only.
+const invNamedOpts = opt => Object.entries(myInv().c).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([id, c]) => opt(id, c.name)).join('');
+const invName = id => id === 'all' ? 'all regions' : (D.places[id] && D.places[id].type === 'region' ? D.places[id].name : (myInv().c[id] || {}).name || '');
 function invChange(reg){
   let o = null; try { o = JSON.parse(S.settings[reg === 'all' ? 'invch:all' : 'invr:' + reg] || 'null'); } catch (x) {}
   return o && o.at ? o : null;
@@ -1215,9 +1222,9 @@ async function invCheck(){
   let o = null; try { o = JSON.parse(S.settings['inv:' + String(S.me.login || '').toLowerCase()] || 'null'); } catch (x) {}
   const me = myInv(), seen = (o && o.seen) || {}, login = String(S.me.login || '').toLowerCase();
   const regs = Object.keys(me.r).concat(me.d ? ['all'] : []);
-  const reg = regs.find(g => { const ch = invChange(g); return ch && ch.login !== login && ch.at > (seen[g] || '') && !INV_ASKED[g + ch.at] && (g === 'all' || D.places[g]); });
+  const reg = regs.find(g => { const ch = invChange(g); return ch && ch.login !== login && ch.at > (seen[g] || '') && !INV_ASKED[g + ch.at] && !!invName(g); });
   if (!reg) return;
-  const ch = invChange(reg), where = reg === 'all' ? 'all regions' : esc(D.places[reg].name);
+  const ch = invChange(reg), where = esc(invName(reg));
   INV_ASKED[reg + ch.at] = true; INV_ASKING = true;
   try {
     const yes = await new Promise(res => { const ov = modal('Invoice settings changed', '<p>' + esc(ch.by || 'Someone') + ' has changed the default settings for this region (' + where + '), would you like to review the new settings?</p>',
@@ -1226,7 +1233,7 @@ async function invCheck(){
     const sh = reg === 'all' ? { invSeller: S.settings.invSeller, invBank: S.settings.invBank } : invChange(reg), mine = reg === 'all' ? me.d : me.r[reg];
     const col = (h, d) => '<div class="invcmp"><h4>' + h + '</h4><div class="lbl">Seller</div><div class="txt">' + esc(d.invSeller || '') + '</div><div class="lbl">Bank details</div><div class="txt">' + esc(d.invBank || '') + '</div></div>';
     const ov = modal('New settings for ' + where, '<div class="two">' + col('New settings (by ' + esc(ch.by || 'someone') + ', ' + fmtWhen(ch.at) + ')', sh) + col('Your custom settings', mine) + '</div>',
-      { wide: true, ok: 'Accept the changes', onOk: async () => { await call('reviewInvoiceChange', { region: reg, accept: true }); return 'You are using the new settings for ' + (reg === 'all' ? 'all regions' : D.places[reg].name); } });
+      { wide: true, ok: 'Accept the changes', onOk: async () => { await call('reviewInvoiceChange', { region: reg, accept: true }); return 'You are using the new settings for ' + invName(reg); } });
     const keep = $('.cancel', ov); keep.textContent = 'Keep my custom settings';
     keep.addEventListener('click', () => call('reviewInvoiceChange', { region: reg }).then(() => toast('Kept your custom settings')).catch(x => toast(x.message, true)));
     await new Promise(res => new MutationObserver((m, ob) => { if (!ov.isConnected) { ob.disconnect(); res(); } }).observe($('#modals'), { childList: true }));
@@ -1239,6 +1246,7 @@ function mySigs(){
   const one = String(S.settings.invSigner || '').trim() || S.me.name;
   return { list: [one], primary: one, none: true };
 }
+const isRegion = id => !!(D.places[id] && D.places[id].type === 'region');
 const regionOfPlace = id => (D.places[id] && D.places[id].region) || 'all';
 const invFormValues = f => ({ invSeller: f.elements.invSeller.value, invBank: f.elements.invBank.value });
 /* What an invoice prints, fixed when it is first made (kept on the sale as invSnap): the seller and
@@ -1477,6 +1485,12 @@ document.addEventListener('click', async e => {
         return toast('Saved for everyone');
       }
       case 'invUseAll': await call('saveInvoiceDetails', { region: INV_REG, details: null }); return toast('You are using everyone\u2019s invoice details');
+      case 'invNameDel': {
+        const c = myInv().c[INV_REG]; if (!c) return;
+        if (!await sure('Delete \u201c' + esc(c.name) + '\u201d?', 'It is taken off your drop-downs. Invoices already made with it stay as they are.', 'Delete')) return;
+        await call('deleteCustomInvoice', { id: INV_REG }); INV_REG = 'all'; return toast('Deleted');
+      }
+      case 'invNameAdd': return invNameAdd();
       case 'sigAdd': { const box = $('#sigRows'); box.insertAdjacentHTML('beforeend', sigRow('', !box.children.length)); return $('#sigRows .sigrow:last-child [name=sig]').focus(); }
       case 'sigDel': { const row = b.closest('.sigrow'), was = $('[name=sigPrimary]', row).checked; row.parentNode.removeChild(row); const f = $('#sigRows [name=sigPrimary]'); if (was && f) f.checked = true; return; }
       case 'deleteSale': { const s = D.saleById[id]; if (!await sure('Delete this sale?', s.lines.map(l => l.book === 'DONATION' ? 'Donation' : l.qty + ' × ' + esc(bookName(l.book))).join(', ') + ' · ' + rs(s.total) + '. The books go back into stock.', 'Delete')) return; await call('deleteSale', { id }); return toast('Sale deleted'); }
@@ -1535,7 +1549,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'invForm') return;
   e.preventDefault();
-  try { await call('saveInvoiceDetails', { region: INV_REG, details: invFormValues(e.target) }); toast('Saved for you only'); } catch (x) { toast(x.message, true); }
+  try { await call('saveInvoiceDetails', { region: INV_REG, details: invFormValues(e.target) }); toast(myInv().c[INV_REG] ? 'Saved' : 'Saved for you only'); } catch (x) { toast(x.message, true); }
 });
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'sigForm') return;
@@ -1547,6 +1561,13 @@ document.addEventListener('change', e => {
   if (e.target.name !== 'invRegion' || !e.target.closest('#invForm')) return;
   INV_REG = e.target.value; $('#invBox').innerHTML = invPanel();
 });
+function invNameAdd(){
+  const now = $('#invForm') ? invFormValues($('#invForm')) : {};
+  modal('Add custom settings', '<label class="f"><span>Name</span><input class="in" name="nm" maxlength="60" placeholder="Gita\u2019s Invoice Settings"></label>' +
+    '<p style="margin:0;color:var(--muted)">They start with the seller and bank details shown now, and appear in your own drop-downs (here and on each sale).</p>', { ok: 'Add', onOk: async f => {
+      const j = await call('addCustomInvoice', { name: val(f, 'nm'), details: now }); INV_REG = j.id; if ($('#invBox')) $('#invBox').innerHTML = invPanel(); return 'Added. Change its details and Save.'; } });
+  setTimeout(() => { const i = $('.modal [name=nm]'); if (i) i.focus(); }, 50);
+}
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'setForm') return;
   e.preventDefault();

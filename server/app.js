@@ -231,9 +231,18 @@ var ACTIONS = {
      For me only: kept in my own row (see myInv_). details null = use everyone's again. */
   saveInvoiceDetails: function (r) {
     var reg = String(r.region || 'all');
-    if (reg !== 'all' && !find_('Regions', reg)) throw new Error('That region is gone.');
     var d = r.details ? { invSeller: String(r.details.invSeller || '').trim().slice(0, 1000), invBank: String(r.details.invBank || '').trim().slice(0, 1000) } : null;
-    var before = {}, words = [], where = reg === 'all' ? 'all regions' : find_('Regions', reg).name;
+    if (/^C/.test(reg)) {   // one of my own custom settings: only ever mine
+      var mk0 = myInvKey_(r.me), mine0 = myInv_(settings_raw_()[mk0]), b0 = {};
+      if (!mine0.c[reg]) throw new Error('Those settings are gone.');
+      if (!d) throw new Error('Nothing to save.');
+      mine0.c[reg] = Object.assign({ name: mine0.c[reg].name }, d);
+      if (!setRow_(mk0, myInvStr_(mine0), b0)) return { noBump: true };
+      logIt_(r.me.name, 'Changed their custom invoice settings \u201c' + mine0.c[reg].name + '\u201d', 'settings', { t: 'settings', before: b0 });
+      return;
+    }
+    if (reg !== 'all' && !invWhere_(reg)) throw new Error('That region is gone.');
+    var before = {}, words = [], where = invWhere_(reg);
     var mk = myInvKey_(r.me), mine = myInv_(settings_raw_()[mk]), hadMine = reg === 'all' ? !!mine.d : !!mine.r[reg];
     if (r.forAll && d) {
       // Who changed everyone's details and when (people with their own details for it are asked to review).
@@ -257,12 +266,31 @@ var ACTIONS = {
     if (!Object.keys(before).length) return { noBump: true };
     logIt_(r.me.name, 'Changed ' + words.join(', and '), 'settings', { t: 'settings', before: before });
   },
+  /* A person's own named custom settings (Settings › Invoices › Add custom settings): seller and
+     bank details under a name, offered in that person's drop-downs only. Kept in their own row (c). */
+  addCustomInvoice: function (r) {
+    var name = clip_(r.name, 60), mk = myInvKey_(r.me), mine = myInv_(settings_raw_()[mk]), before = {};
+    if (!name) throw new Error('Please give these settings a name.');
+    if (Object.keys(mine.c).some(function (k) { return mine.c[k].name.toLowerCase() === name.toLowerCase(); })) throw new Error('You already have settings with that name.');
+    var id = 'C' + Date.now().toString(36), d = r.details || {};
+    mine.c[id] = { name: name, invSeller: String(d.invSeller || '').trim().slice(0, 1000), invBank: String(d.invBank || '').trim().slice(0, 1000) };
+    setRow_(mk, myInvStr_(mine), before);
+    logIt_(r.me.name, 'Added their custom invoice settings \u201c' + name + '\u201d', 'settings', { t: 'settings', before: before });
+    return { id: id };
+  },
+  deleteCustomInvoice: function (r) {
+    var id = String(r.id || ''), mk = myInvKey_(r.me), mine = myInv_(settings_raw_()[mk]), before = {};
+    if (!mine.c[id]) return { noBump: true };
+    var name = mine.c[id].name; delete mine.c[id];
+    setRow_(mk, myInvStr_(mine), before);
+    logIt_(r.me.name, 'Deleted their custom invoice settings \u201c' + name + '\u201d', 'settings', { t: 'settings', before: before });
+  },
   /* "<name> has changed the default settings for this region": Keep my custom settings (only notes
      that I've seen it) or Accept the changes (back on everyone's). One write to my own row. */
   reviewInvoiceChange: function (r) {
     var reg = String(r.region || 'all'), ch = invChange_(reg);
     if (!ch) return { noBump: true };
-    var mk = myInvKey_(r.me), mine = myInv_(settings_raw_()[mk]), before = {}, where = reg === 'all' ? 'all regions' : (find_('Regions', reg) || {}).name;
+    var mk = myInvKey_(r.me), mine = myInv_(settings_raw_()[mk]), before = {}, where = invWhere_(reg);
     mine.seen[reg] = ch.at;
     if (r.accept) { if (reg === 'all') delete mine.d; else delete mine.r[reg]; }
     if (!setRow_(mk, myInvStr_(mine), before)) return { noBump: true };
@@ -906,6 +934,8 @@ function snap_(v, old) {
   try { var o = JSON.parse(v); if (!o || typeof o !== 'object') v = ''; } catch (x) { v = ''; }
   return v || (old && old.length ? old[0].invSnap || '' : '');
 }
+// What a set of invoice details is called: 'all regions' or a region's name ('' if gone).
+function invWhere_(reg) { if (reg === 'all') return 'all regions'; var g = find_('Regions', reg); return g ? g.name : ''; }
 function snapOf_(sale) { try { return JSON.parse(sale.invSnap || 'null'); } catch (x) { return null; } }
 function myInvKey_(me) { return 'inv:' + String(me.login || '').toLowerCase(); }
 /* One person's own invoice row: { d: default details, r: { regionId: details }, sig: [names], p: primary }.
@@ -915,7 +945,7 @@ function myInv_(raw) {
   o = o && typeof o === 'object' ? o : {};
   if (o.invSeller !== undefined || o.invBank !== undefined || o.invSigner !== undefined)
     o = { d: { invSeller: o.invSeller || '', invBank: o.invBank || '' }, sig: o.invSigner ? [o.invSigner] : [] };
-  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0, seen: o.seen || {} };
+  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0, seen: o.seen || {}, c: o.c || {} };
 }
 // The last change to everyone's details for a region ('all' = the default): { by, login, at }.
 function invChange_(reg) {
@@ -929,6 +959,7 @@ function myInvStr_(o) {
   if (Object.keys(o.r).length) out.r = o.r;
   if (o.sig.length) { out.sig = o.sig; if (o.p) out.p = o.p; }
   if (o.seen && Object.keys(o.seen).length) out.seen = o.seen;
+  if (o.c && Object.keys(o.c).length) out.c = o.c;
   return Object.keys(out).length ? JSON.stringify(out) : '';
 }
 // Everyone's invoice details for a region (its own, else the default).

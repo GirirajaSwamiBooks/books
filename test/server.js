@@ -381,6 +381,15 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('Accept the changes: back on everyone\u2019s', !(JSON.parse(me() || '{}').r || {})[RM]);
   w10 = changes(); A2('saveInvoiceDetails', { region: 'all', details: { invSeller: A('state').state.settings.invSeller, invBank: A('state').state.settings.invBank }, forAll: true });
   ok('saving everyone\u2019s unchanged writes nothing', changes() === w10);
+  // My own named custom settings
+  let w11 = changes(); const cs = A('addCustomInvoice', { name: 'Gita\u2019s Invoice Settings', details: { invSeller: 'GITA SELLER', invBank: 'G bank' } });
+  const w11n = changes() - w11; ok('custom settings: named, mine only, one row', cs.id && w11n <= 4 && JSON.parse(me()).c[cs.id].name === 'Gita\u2019s Invoice Settings' && !A2('state').state.settings['inv:madhu@gmail.com'], w11n + ' rows');
+  ok('…the same name twice is refused', !A('addCustomInvoice', { name: 'gita\u2019s invoice settings' }).ok);
+  A('saveInvoiceDetails', { region: cs.id, details: { invSeller: 'GITA SELLER 2', invBank: 'G bank' } });
+  ok('…can be changed', JSON.parse(me()).c[cs.id].invSeller === 'GITA SELLER 2');
+  ok('…someone else can\u2019t use them', !A2('saveInvoiceDetails', { region: cs.id, details: { invSeller: 'X', invBank: 'Y' } }).ok);
+  A('deleteCustomInvoice', { id: cs.id });
+  ok('…and deleted', !(JSON.parse(me()).c || {})[cs.id]);
   // An older own row ({ invSeller, invBank, invSigner }) still reads.
   db.exec("UPDATE rec SET data = json_set(data, '$.value', ?) WHERE tab = 'Settings' AND json_extract(data, '$.key') = 'inv:gita@gmail.com'", JSON.stringify({ invSeller: 'OLD', invBank: 'B', invSigner: 'Old Sig' }));
   A('saveMySignatures', { signers: ['Old Sig', 'New Sig'], primary: 0 });

@@ -337,6 +337,17 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       return /SOUTH INDIA BOOK TRUST/.test(h) && !/SOMEONE ELSE/.test(h) && /Signed digitally by First Maker/.test(h); }));
     ok('Save for everyone warns in Gita\u2019s words', await (async () => { await pg.click('[data-act=invForAll]'); await wait(200); const t = await pg.textContent('.modal'); await pg.click('.modal .cancel'); await wait(150);
       return /Everyone using default settings for invoices for this region will see these changes\. Please make sure all details are correct before submitting\./.test(t); })());
+    // My own named custom settings
+    await pg.click('[data-act=invNameAdd]'); await wait(200);
+    ok('Add custom settings asks for a name', await pg.isVisible('.modal >> text=Add custom settings') && await pg.evaluate(() => document.querySelector('.modal [name=nm]').placeholder === 'Gita\u2019s Invoice Settings'));
+    await pg.fill('.modal [name=nm]', 'Gita\u2019s Invoice Settings'); await pg.click('.modal .ok'); await wait(500);
+    ok('…it is chosen in my drop-down, with Save and Delete', await pg.evaluate(() => { const x = document.querySelector('#invForm [name=invRegion]'); return x.options[x.selectedIndex].textContent === 'Gita\u2019s Invoice Settings' && /^C/.test(x.value) && !document.querySelector('[data-act=invForAll]') && !!document.querySelector('[data-act=invNameDel]'); }));
+    await pg.fill('[name=invSeller]', 'GITA\u2019S OWN SELLER\nAddress'); await pg.click('#invForm button[type=submit]'); await wait(400);
+    ok('…its details save, for me only', await pg.evaluate(() => Object.values(myInv().c)[0].invSeller === 'GITA\u2019S OWN SELLER\nAddress' && !Object.keys(S.settings).some(k => k.startsWith('invr:C'))));
+    for (const w of [390, 1280]) { await pg.setViewportSize({ width: w, height: 900 }); await wait(150); ok('custom settings fit at ' + w + 'px', await fits(pg)); await (await pg.$('#invForm')).screenshot({ path: path.join(OUT, 'inv-custom-' + w + '.png') }); }
+    ok('…and the sale can use them', await pg.evaluate(() => { const id = Object.keys(myInv().c)[0]; return /GITA\u2019S OWN SELLER/.test(invoiceHtml(Object.assign({}, D.sales.find(x => x.inv), { invSnap: '', invFrom: id }))); }));
+    await pg.click('[data-act=invNameDel]'); await wait(200); await pg.click('.modal .ok'); await wait(500);
+    ok('…and can be deleted', await pg.evaluate(() => !Object.keys(myInv().c).length && document.querySelector('#invForm [name=invRegion]').value === 'all'));
     // Someone else changes everyone's details for a region where I keep my own: I'm asked to review
     await pg.evaluate(() => { S.settings['inv:gita@gmail.com'] = JSON.stringify(Object.assign(JSON.parse(S.settings['inv:gita@gmail.com'] || '{}'), { r: { R1: { invSeller: 'MY OWN SOUTH\nDetails', invBank: 'My bank' } } }));
       S.settings['invr:R1'] = JSON.stringify({ invSeller: 'NEW SOUTH TRUST\nChennai', invBank: 'Indian Bank', by: 'Madhu', login: 'madhu@x.org', at: '2099-01-01 10:00' }); invCheck(); }); await wait(300);
