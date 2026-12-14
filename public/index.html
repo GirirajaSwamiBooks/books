@@ -1458,7 +1458,7 @@ window.addEventListener('appinstalled', () => { $('#pwa').hidden = true; });
 function pwaOffer(){
   const box = $('#pwa');
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const phone = matchMedia('(pointer:coarse)').matches && innerWidth < 900;
+  const phone = (navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches) && Math.min(screen.width, innerWidth) < 900;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const later = Number(localStorage.getItem(PWA_KEY) || 0);
   if (standalone || !phone || Date.now() < later || !box.hidden || (!PWA_EVT && !ios)) return;
