@@ -240,6 +240,11 @@ textarea.in{min-height:90px;resize:vertical}
 .price input:disabled{background:#f7f1e6}
 /* A sale line: the boxes line up along the top of the book box (its stock count sits underneath). */
 .qtyrow.sl{align-items:flex-start;row-gap:6px}
+.cfilters{display:grid;grid-template-columns:2fr 1.2fr 1fr 1fr;gap:0 8px;margin-bottom:4px}
+@media (max-width:820px){ .cfilters{grid-template-columns:1fr 1fr} .cfilters > :nth-child(-n+2){grid-column:1 / -1} }
+.cinv{margin-bottom:6px}
+.bsug > .pp-list .pp-row{display:flex;justify-content:space-between;gap:8px}
+.inv .istmt td{font-size:12px}
 .xfilters{display:grid;grid-template-columns:1.4fr 1.2fr 1fr 1fr 1.6fr;gap:8px;margin-bottom:10px}
 @media (max-width:820px){ .xfilters{grid-template-columns:1fr 1fr} .xfilters .xq{grid-column:1 / -1} }
 .qtyrow > .btn.sm{height:var(--ctl);padding-top:0;padding-bottom:0}
@@ -375,6 +380,7 @@ details.invd[open]>summary{margin-bottom:6px}
     <a href="#/" data-nav="home"><span class="ic">🏠</span>Home</a>
     <a href="#/books" data-nav="books"><span class="ic">📚</span>Books</a>
     <a href="#/expenses" data-nav="expenses"><span class="ic">🧾</span>Expenses</a>
+    <a href="#/customers" data-nav="customers"><span class="ic">📇</span>Customer Records</a>
     <a href="#/people" data-nav="people"><span class="ic">👥</span>People</a>
     <a href="#/log" data-nav="log"><span class="ic">🗒️</span>Activity Log</a>
     <a href="#/settings" data-nav="settings"><span class="ic">⚙️</span>Settings</a>
@@ -507,6 +513,7 @@ function derive(){
     g.lines.push(s); g.total += s.amount;
   });
   D.sales.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : (b.id.slice(1) - a.id.slice(1)));
+  D.cust = null;
   S.expenses.forEach(x => x.amount = Number(x.amount) || 0);
   ['appName'].forEach(() => $$('.appName').forEach(e => e.textContent = S.settings.appName || 'Book Sales'));
   document.title = appTitle();
@@ -566,7 +573,7 @@ function render(){
   $('#hTitle').textContent = (S.settings.appName || 'Book Sales') + (place ? ': ' + (place.type === 'event' ? placeName(place.region) + ' — ' + place.name : place.name) : '');
   const m = $('#main');
   const keep = window.scrollY;
-  const pages = { home: pgHome, region: pgPlace, event: pgPlace, books: pgBooks, expenses: pgExpenses, people: pgPeople, log: pgLog, settings: pgSettings };
+  const pages = { home: pgHome, region: pgPlace, event: pgPlace, books: pgBooks, expenses: pgExpenses, customers: pgCustomers, people: pgPeople, log: pgLog, settings: pgSettings };
   m.innerHTML = (pages[r.page] || pgHome)(place);
   window.scrollTo(0, keep);
   if (r.page === 'log' && (!LOG || LOGSTALE)) loadLog();
@@ -804,6 +811,164 @@ function pgExpenses(){
   const pk = Object.keys(byPlace).sort((a, b) => byPlace[b] - byPlace[a]);
   h += panel('By Region', pk.length ? bars(byPlace, pk, k => placeName(k)) : '<div class="empty">Nothing to show.</div>');
   return h + '</div>';
+}
+
+/* ---------- Customer Records ----------
+   Customers are the buyers' names already on sales (capitals and extra spaces
+   don't matter), so nothing new is saved. Pick one and a date range to see all
+   their sales, and make one statement (PDF) of everything in that range. */
+const custKey = n => fold(n).replace(/\s+/g, ' ').trim();
+const BILL = ['billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail'];
+function customers(){
+  if (D.cust) return D.cust;
+  const m = {};
+  D.sales.forEach(s => {   // newest first
+    const k = custKey(s.buyer); if (!k || !s.lines.some(l => l.book !== 'DONATION')) return;
+    const c = m[k] || (m[k] = { key: k, names: {}, sales: [], total: 0, due: 0, last: s.when, place: s.place, d: null });
+    const nm = String(s.buyer).replace(/\s+/g, ' ').trim(); c.names[nm] = (c.names[nm] || 0) + 1;
+    c.sales.push(s); c.total += s.total; if (s.status === 'pending') c.due += s.total;
+    if (!c.d && BILL.some(f => s[f])) { c.d = {}; BILL.forEach(f => c.d[f] = s[f] || ''); }
+  });
+  // Its name as written most often (ties: one with capitals, then the newest).
+  Object.values(m).forEach(c => { c.name = Object.keys(c.names).sort((a, b) => (c.names[b] - c.names[a]) || ((b !== b.toLowerCase()) - (a !== a.toLowerCase())))[0]; });
+  return D.cust = Object.values(m).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+}
+const custOf = k => customers().find(c => c.key === k);
+// The buyer's name box in a sale: earlier customers as you type; picking one fills in their details.
+function buyerSuggest(form){
+  const inp = form.elements.buyer; if (!inp) return;
+  const box = document.createElement('div'); box.className = 'pp bsug';
+  inp.parentNode.insertBefore(box, inp); box.appendChild(inp);
+  inp.setAttribute('autocomplete', 'off');
+  const list = document.createElement('div'); list.className = 'pp-list'; list.hidden = true; box.appendChild(list);
+  const draw = () => {
+    const q = custKey(inp.value);
+    const hits = q ? customers().filter(c => c.key.includes(q) && c.key !== q).sort((a, b) => (b.key.startsWith(q) - a.key.startsWith(q)) || (b.last > a.last ? 1 : -1)).slice(0, 8) : [];
+    list.innerHTML = hits.map(c => '<div class="pp-row" data-k="' + esc(c.key) + '">' + esc(c.name) + (c.d && (c.d.billPhone || c.d.billAddr) ? '<span class="pp-tag">' + esc(c.d.billPhone || c.d.billAddr) + '</span>' : '') + '</div>').join('');
+    list.hidden = !hits.length;
+  };
+  const pick = k => {
+    const c = custOf(k); list.hidden = true; if (!c) return;
+    inp.value = c.name;
+    if (c.d) { BILL.forEach(f => { if (form.elements[f]) form.elements[f].value = c.d[f]; }); const det = form.querySelector('details.invd'); if (det) det.open = true; }
+  };
+  inp.addEventListener('input', draw);
+  inp.addEventListener('focus', draw);
+  inp.addEventListener('keydown', e => {
+    if (list.hidden) return;
+    if (e.key === 'Escape') { e.stopPropagation(); list.hidden = true; }
+    if (e.key === 'Enter') { const r = list.querySelector('.pp-row'); if (r) { e.preventDefault(); pick(r.dataset.k); } }
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 150));
+  list.addEventListener('mousedown', e => e.preventDefault());
+  list.addEventListener('click', e => { const r = e.target.closest('.pp-row'); if (r) pick(r.dataset.k); });
+}
+const CF = { c: '', per: 'all', from: '', to: '', inv: '', sig: '' };
+function daysAgo(n, months){
+  const d = new Date(today() + 'T00:00:00Z');
+  if (months) { const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - months); d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); }
+  else d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+const CF_PER = { all: ['All time'], m1: ['Last month', () => daysAgo(30)], m6: ['Last 6 months', () => daysAgo(0, 6)], y1: ['Last year', () => daysAgo(0, 12)], dates: ['Choose dates'] };
+function cfSales(c){
+  const from = CF.from, to = CF.to;
+  return c.sales.filter(s => s.lines.some(l => l.book !== 'DONATION') && (!from || s.when.slice(0, 10) >= from) && (!to || s.when.slice(0, 10) <= to));
+}
+function cfInvFrom(c, list){ return CF.inv && (CF.inv === 'all' || D.places[CF.inv] || myInv().c[CF.inv]) ? CF.inv : regionOfPlace((list[0] || c.sales[0]).place); }
+function pgCustomers(){
+  const all = customers(), c = custOf(CF.c);
+  const opt = (v, t, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>';
+  let f = '<div class="cfilters"><label class="f"><span>Customer</span><select class="in" data-cf="c" data-search="Search for a customer"><option value="" data-ph>Choose a customer…</option>' + all.map(x => opt(x.key, x.name, x.key === CF.c)).join('') + '</select></label>' +
+    '<label class="f"><span>Dates</span><select class="in" data-cf="per">' + Object.entries(CF_PER).map(([k, v]) => opt(k, v[0], k === CF.per)).join('') + '</select></label>' +
+    '<label class="f"><span>From</span><input class="in" type="date" data-cf="from" value="' + CF.from + '"></label>' +
+    '<label class="f"><span>To</span><input class="in" type="date" data-cf="to" value="' + CF.to + '"></label></div>';
+  if (!c) {
+    const body = all.length ? '<div class="rows">' + all.map(x => '<div class="row link" data-cust="' + esc(x.key) + '"><div class="main"><b>' + esc(x.name) + '</b><div class="sm">' + x.sales.length + (x.sales.length === 1 ? ' sale' : ' sales') + ' · last ' + fmtWhen(x.last) +
+      (x.due ? ' · <span class="tag pend">' + rs(x.due) + ' to come</span>' : '') + '</div></div><div class="amt">' + rs(x.total) + '</div></div>').join('') + '</div>'
+      : '<div class="empty">No customers yet. A sale with a buyer’s name adds one.</div>';
+    return crumbs(null) + '<div class="grid">' + panel('Customer Records', f + body, { full: true, n: all.length }) + '</div>';
+  }
+  const list = cfSales(c), books = list.reduce((t, s) => t + s.lines.reduce((u, l) => u + (l.book === 'DONATION' ? 0 : l.qty), 0), 0);
+  const total = list.reduce((t, s) => t + s.total, 0), due = list.filter(s => s.status === 'pending').reduce((t, s) => t + s.total, 0);
+  const from = cfInvFrom(c, list), sg = mySigs(), sig = CF.sig && sg.list.includes(CF.sig) ? CF.sig : sg.primary;
+  let h = crumbs(null) + '<div class="totals"><div class="tcard c1"><div class="k">Books</div><div class="v">' + books + '<small>BOUGHT</small></div></div>' +
+    '<div class="tcard money"><div class="k">Total</div><div class="v">' + rs(total) + '</div>' + (due ? '<div class="x"><span class="pend">' + rs(due) + ' still to come</span></div>' : '') + '</div></div>';
+  const st = INVOICES && list.length ? '<div class="two cinv"><label class="f"><span>Invoice details from</span><select class="in" data-cf="inv">' + opt('all', 'All regions (default)', from === 'all') +
+      regionsSorted().filter(g => !g.closed || g.id === from).map(g => opt(g.id, g.name, g.id === from)).join('') + invNamedOpts((v, t) => opt(v, t, v === from)) + '</select></label>' +
+    '<label class="f"><span>Signed by</span><select class="in" data-cf="sig">' + sg.list.map(x => opt(x, x, x === sig)).join('') + '</select></label></div>' : '';
+  h += '<div class="grid">' + panel('Customer Records', f + st + (list.length ? '<div class="rows">' + list.map(s => saleRow(s, null)).join('') + '</div>' : '<div class="empty">No sales to ' + esc(c.name) + ' in these dates.</div>'),
+    { full: true, n: list.length, tools: '<button class="btn sm" data-cust="">‹ All customers</button>' + (INVOICES && list.length ? '<button class="btn gold sm" data-act="custStatement">📄 Statement</button>' : '') });
+  return h + '</div>';
+}
+document.addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.cf; if (!k) return;
+  const v = e.target.value;
+  if (k === 'per') { CF.per = v; if (v !== 'dates') { CF.from = CF_PER[v][1] ? CF_PER[v][1]() : ''; CF.to = ''; } }
+  else if (k === 'from' || k === 'to') { CF[k] = v; CF.per = 'dates'; }
+  else if (k === 'c') { CF.c = v; CF.inv = ''; }
+  else CF[k] = v;
+  render();
+});
+document.addEventListener('click', e => { const r = e.target.closest('[data-cust]'); if (r) { CF.c = r.dataset.cust; CF.inv = ''; render(); window.scrollTo(0, 0); } });
+// One statement of everything a customer bought in the dates chosen (made on this device; nothing saved).
+function statementHtml(c, list){
+  const d = invDetails(cfInvFrom(c, list)), sg = mySigs(), signer = CF.sig && sg.list.includes(CF.sig) ? CF.sig : sg.primary;
+  const nl = x => String(x || '').replace(/\r/g, '').replace(/^\s*\n|\n\s*$/g, '').trim().split('\n').map(y => y.trim()).filter((y, i, a) => a.length > 1 || y), seller = nl(d.invSeller), bank = nl(d.invBank);
+  const multi = a => a.map((x, i) => i ? esc(x) : '<b>' + esc(x) + '</b>').join('<br>'), det = c.d || {};
+  const old = list.slice().reverse(), day = today();
+  let basic = 0, net = 0, ship = 0, due = 0, n = 0, rows = '';
+  old.forEach(s => {
+    s.lines.filter(l => l.book !== 'DONATION').forEach(l => { basic += l.qty * l.price; net += l.amount;
+      rows += '<tr><td class="c">' + (++n) + '</td><td class="c">' + dotDate(s.when) + '</td><td class="c">' + esc(s.inv || '—') + '</td><td>' + esc(invTitle(l.book)) + '</td><td class="c">' + l.qty + '</td><td class="r">' + money(l.price) + '</td><td class="r">' + (s.disc ? s.disc + ' %' : '') + '</td><td class="r">' + money(l.amount) + '</td></tr>'; });
+    if (s.ship) { ship += s.ship; rows += '<tr><td></td><td class="c">' + dotDate(s.when) + '</td><td class="c">' + esc(s.inv || '—') + '</td><td>Courier charges</td><td></td><td></td><td></td><td class="r">' + money(s.ship) + '</td></tr>'; }
+    if (s.status === 'pending') due += s.total;
+  });
+  const grand = net + ship, row = (a, b, cc) => '<tr><td>' + a + '</td><td class="r">' + (b || '') + '</td><td class="r">' + cc + '</td></tr>';
+  const period = CF.from || CF.to ? (CF.from ? dotDate(CF.from) : dotDate(old[0].when)) + ' to ' + dotDate(CF.to || day) : 'All time';
+  return (PRACTICE ? '<div class="iprac">PRACTICE SPACE: NOT A REAL STATEMENT</div>' : '') +
+    '<div class="ihead"><h1>STATEMENT OF ACCOUNT</h1><table class="ino"><tr><td>Period:</td><td><b>' + period + '</b></td></tr><tr><td>Date of Issue:</td><td>' + dotDate(day) + '</td></tr></table></div>' +
+    '<div class="ibox"><div class="ih">Seller:</div><div class="ib">' + (seller.length ? multi(seller) : '<i>Type the seller’s details in Settings › Invoices.</i>') + '</div></div>' +
+    '<div class="ibox"><div class="ih">Bill To:</div><div class="ib two-col"><div><b>' + esc(c.name) + '</b>' +
+      (det.billAddr ? '<br>' + esc(det.billAddr) : '') + (det.billGst ? '<br>GST No: ' + esc(det.billGst) : '') + '</div>' +
+      '<div><u>Contact Details:</u><br>Contact Person: ' + esc(det.billContact || '') + '<br>Phone: ' + esc(det.billPhone || '') + '<br>Email: ' + esc(det.billEmail || '') + '</div></div></div>' +
+    '<table class="igoods istmt"><thead><tr><th>Sr.<br>No.</th><th>Date</th><th>Invoice No.</th><th>Description of Goods</th><th>Qty.</th><th>Unit Rate<br>(INR)</th><th>Disc.</th><th>Total<br>(INR)</th></tr></thead><tbody>' + rows +
+      '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>' +
+    '<div class="ibox itot"><table>' + row('Total Basic (INR)', '', money(basic)) +
+      (basic !== net ? row('Subtract: Discounts', '−', money(basic - net)) + row('', '', '<span class="isub">' + money(net) + '</span>') : '') +
+      (ship ? row('Add: Freight / Courier Charges (INR)', '+', money(ship)) : '') +
+      '<tr class="g"><td><b>Grand Total (INR)</b></td><td></td><td class="r"><b>' + money(grand) + '</b></td></tr>' +
+      row('Paid (INR)', '', money(grand - due)) +
+      (due ? '<tr class="ipay due"><td colspan="3"><b>STILL TO BE PAID:</b> ₹' + money(due) + '</td></tr>' : '<tr class="ipay"><td colspan="3"><b>All paid</b></td></tr>') +
+      '</table></div>' +
+    '<div class="irow"><div class="ibox"><div class="ih"><u>Our Bank Details for Payment</u></div><div class="ib">' + bank.map(esc).join('<br>') + '</div></div>' +
+      '<div class="ibox isign"><b>For ' + esc(seller[0] || '') + '</b><div class="sig" style="font-size:' + (signer.length > 22 ? 24 : signer.length > 14 ? 30 : 38) + 'px">' + esc(signer) + '</div><div>Signed digitally by ' + esc(signer) + '<br>on ' + dotDate(day) + '</div></div></div>' +
+    '<p class="ifoot">This is a computer-generated statement of the sales listed above.</p>';
+}
+const stmtName = c => ('Statement ' + c.name + ' ' + today()).replace(/[\\/:*?"<>|]+/g, '');
+function statementView(){
+  const c = custOf(CF.c); if (!c) return;
+  const list = cfSales(c); if (!list.length) throw new Error('No sales in these dates.');
+  const ov = modal('Statement for ' + esc(c.name), '<div class="btns invbtns"><button type="button" class="btn gold" data-act="stmtDownload">⬇ Download</button></div>' +
+    '<div class="invprev"><div class="inv">' + statementHtml(c, list) + '</div></div>', { wide: true, ok: false });
+  $('.cancel', ov).textContent = 'Close';
+  const fit = () => { const box = $('.invprev', ov), inv = $('.inv', box); if (!box.isConnected) return removeEventListener('resize', fit);
+    const k = Math.min(1, box.clientWidth / 794); inv.style.transform = 'scale(' + k + ')'; box.style.height = Math.ceil(inv.offsetHeight * k) + 'px'; };
+  fit(); addEventListener('resize', fit); document.fonts.load('40px "Invoice Sign"').then(fit);
+}
+async function statementPdf(){
+  const c = custOf(CF.c); if (!c) return;
+  toast('Making the statement…');
+  await loadScript('vendor/html2pdf.bundle.min.js');
+  const wrap = document.createElement('div'); wrap.className = 'invwrap';
+  wrap.innerHTML = '<div class="inv">' + statementHtml(c, cfSales(c)) + '</div>';
+  document.body.appendChild(wrap);
+  try {
+    await document.fonts.load('40px "Invoice Sign"'); await document.fonts.ready;
+    await html2pdf().set({ margin: 0, filename: stmtName(c) + '.pdf', image: { type: 'jpeg', quality: 0.95 }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.ibox', '.irow'] },
+      html2canvas: { scale: 2, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } }).from($('.inv', wrap)).save();
+    toast('Statement downloaded');
+  } finally { wrap.remove(); }
 }
 
 /* ---------- People ---------- */
@@ -1093,6 +1258,7 @@ function saleModal(placeId, opts){
       return old ? 'Sale updated' : 'Sale recorded · ' + rs(sale ? sale.total : 0);
     } });
   const form = $('.mform', ov);
+  buyerSuggest(form);
   form.addEventListener('change', e => { if (e.target.name === 'invFrom') invIntoSync(form, placeId, old); });
   if (opts.openInvoice && $('details.invd', ov)) $('details.invd', ov).open = true;   // from the invoice's Edit
   const read = () => lines.forEach((l, i) => { if (!l.b) return; l.q = parseInt(val(form, 'q_' + i), 10) || 0; l.p = val(form, 'p_' + i); });
@@ -1473,6 +1639,8 @@ document.addEventListener('click', async e => {
         if (!s0.inv || !invSnapOf(s0)) await call('numberSale', { id, invSnap: makeSnap(s0.invFrom || regionOfPlace(s0.place), s0.invSig) });
         return await invoiceView(D.saleById[id]);
       }
+      case 'custStatement': return statementView();
+      case 'stmtDownload': return await statementPdf();
       case 'invDownload': return await invoicePdf(D.saleById[id]);
       case 'invEdit': {
         $$('#modals .ov').forEach(o => o.querySelector('.x').click());

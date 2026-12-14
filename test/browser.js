@@ -170,6 +170,39 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => location.hash = '#/expenses'); await wait(300);
     ok('390px: expenses fit', await fits(pg));
     await shot(pg, 'p-expenses');
+    // Repeat customers: the buyer's name suggests earlier buyers and fills in their details (nothing extra saved)
+    await pg.evaluate(() => location.hash = '#/event/E1'); await wait(300);
+    await pg.click('.card [data-act=sell][data-book=B1]'); await wait(200);
+    await pg.tap('.modal [name=buyer]'); await pg.type('.modal [name=buyer]', 'rAm');
+    ok('typing a buyer’s name suggests earlier customers', await pg.isVisible('.modal .bsug .pp-row >> text=Ramesh'));
+    ok('390px: the suggestions fit', await fits(pg));
+    await pg.screenshot({ path: path.join(OUT, 'p-buyer-suggest.png') });
+    await pg.tap('.modal .bsug .pp-row >> text=Ramesh'); await wait(100);
+    ok('picking a customer fills in their invoice details', await pg.evaluate(() => { const f = n => document.querySelector('.modal [name=' + n + ']').value; return f('buyer') === 'Ramesh' && /Kondhwa/.test(f('billAddr')) && f('billPhone') === '09689880781' && f('billGst') === '27AAATI0017P5ZJ' && document.querySelector('.modal details.invd').open && document.querySelector('.modal .bsug .pp-list').hidden; }));
+    await pg.fill('.modal [name=buyer]', ' ramesh ');
+    await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
+    await pg.evaluate(() => location.hash = '#/customers'); await wait(300);
+    ok('Customer Records lists each customer once (capitals and spaces don’t matter)', await pg.evaluate(() => customers().length === 1 && customers()[0].sales.length === 2) && await pg.isVisible('#main [data-cust] >> text=Ramesh'));
+    ok('390px: Customer Records fits', await fits(pg));
+    await shot(pg, 'p-customers');
+    await pg.tap('#main [data-cust] >> text=Ramesh'); await wait(300);
+    ok('a customer shows all their sales', await pg.evaluate(() => document.querySelectorAll('#main .row.sr').length === 2));
+    await pg.evaluate(v => { const x = document.querySelector('[data-cf=per]'); x.value = v; x.dispatchEvent(new Event('change', { bubbles: true })); }, 'm1'); await wait(200);
+    ok('Last month sets the dates', await pg.evaluate(() => CF.from === daysAgo(30) && document.querySelector('[data-cf=from]').value === CF.from));
+    await pg.evaluate(() => { const x = document.querySelector('[data-cf=from]'); x.value = '2099-01-01'; x.dispatchEvent(new Event('change', { bubbles: true })); }); await wait(200);
+    ok('calendar dates narrow it down', await pg.evaluate(() => CF.per === 'dates' && !document.querySelector('#main .row.sr') && /No sales to Ramesh/.test(document.querySelector('#main').textContent)));
+    await pg.evaluate(v => { const x = document.querySelector('[data-cf=per]'); x.value = v; x.dispatchEvent(new Event('change', { bubbles: true })); }, 'all'); await wait(200);
+    ok('390px: a customer’s records fit', await fits(pg));
+    await shot(pg, 'p-customer');
+    await pg.tap('[data-act=custStatement]'); await pg.waitForSelector('.modal .invprev .inv', { timeout: 10000 }); await wait(300);
+    ok('the statement lists everything with the total and what is still to be paid', await pg.evaluate(() => { const t = document.querySelector('.modal .invprev').textContent; return /STATEMENT OF ACCOUNT/.test(t) && /Ramesh/.test(t) && /Kondhwa/.test(t) && document.querySelectorAll('.modal .istmt tbody tr').length >= 4 && /STILL TO BE PAID/.test(t); }));
+    ok('390px: the statement preview fits', await fits(pg));
+    await pg.screenshot({ path: path.join(OUT, 'p-statement.png') });
+    { const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), pg.tap('.modal [data-act=stmtDownload]')]);
+      const f = path.join(OUT, 'statement.pdf'); await dl.saveAs(f); const pdf = fs.readFileSync(f);
+      ok('the statement downloads as a PDF', /^Statement Ramesh \d{4}-\d\d-\d\d\.pdf$/.test(dl.suggestedFilename()) && pdf.slice(0, 4).toString() === '%PDF'); }
+    await pg.tap('.modal .cancel'); await wait(200);
+    await pg.evaluate(async () => { await call('deleteSale', { id: customers()[0].sales[0].id }); CF.c = ''; location.hash = '#/event/E1'; }); await wait(300);   // back as it was, for the tests below
     // "Add to home screen": the phone's install offer shows our pop-up; Not now is remembered
     ok('the app has a manifest with the app icons', await pg.evaluate(async () => { const m = await (await fetch(document.querySelector('link[rel=manifest]').href)).json(); return m.icons.length === 2 && m.display === 'standalone'; }));
     await pg.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => { window.__installed = true; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); });
@@ -227,6 +260,11 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('computer signs in', await pg.evaluate(() => !!S));
     await shot(pg, 'c-home');
     ok('1280px: home fits', await fits(pg));
+    await pg.evaluate(() => { location.hash = '#/customers'; }); await wait(300);
+    ok('1280px: Customer Records fits', await fits(pg)); await shot(pg, 'c-customers');
+    await pg.click('#main [data-cust] >> text=Ramesh'); await wait(300);
+    ok('1280px: a customer\u2019s records fit', await fits(pg)); await shot(pg, 'c-customer');
+    await pg.evaluate(() => { CF.c = ''; location.hash = '#/'; }); await wait(300);
     await pg.evaluate(() => location.hash = '#/event/E1'); await wait(300);
     await shot(pg, 'c-event');
     ok('1280px: event fits', await fits(pg));
