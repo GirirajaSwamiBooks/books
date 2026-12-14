@@ -257,6 +257,10 @@ textarea.in{min-height:90px;resize:vertical}
 .ov{position:fixed;inset:0;background:rgba(40,25,10,.42);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:28px 12px;overflow-y:auto}
 .modal{background:var(--panel);border-radius:16px;width:100%;max-width:560px;box-shadow:0 12px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;min-width:0}
 .modal.wide{max-width:760px}
+/* A window that keeps one size (the sale window): its middle scrolls instead of the window growing. */
+.modal.fix{height:min(860px,calc(100vh - 56px));height:min(860px,calc(100dvh - 56px))}
+.modal.fix .mform{flex:1;display:flex;flex-direction:column;min-height:0}
+.modal.fix .mb{flex:1;overflow-y:auto;min-height:0}
 .modal .mh{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line2);background:var(--panel2);border-radius:16px 16px 0 0}
 .modal .mh h3{margin:0;font:400 21px var(--serif);flex:1;min-width:0;overflow-wrap:anywhere}
 .modal .x{border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--muted);width:36px;height:36px;border-radius:50%}
@@ -369,6 +373,7 @@ details.invd[open]>summary{margin-bottom:6px}
   .cards{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
   .two{grid-template-columns:1fr}
   .ov{padding:10px 8px}
+  .modal.fix{height:calc(100vh - 20px);height:calc(100dvh - 20px)}
 }
 @media (max-width:480px){ .card .cnt b{font-size:21px} .card .t{gap:4px} }
 @media (max-width:380px){ .cards{grid-template-columns:1fr 1fr} .card{padding:9px} }
@@ -1135,7 +1140,7 @@ const sigRow = (x, on, c) => '<div class="sigrow"><label class="sigp" title="Pri
 function modal(title, body, opts){
   opts = opts || {};
   const ov = document.createElement('div'); ov.className = 'ov';
-  ov.innerHTML = '<div class="modal' + (opts.wide ? ' wide' : '') + '" role="dialog" aria-modal="true"><div class="mh"><h3>' + title + '</h3><button class="x" type="button" aria-label="Close">✕</button></div>' +
+  ov.innerHTML = '<div class="modal' + (opts.wide ? ' wide' : '') + (opts.fixed ? ' fix' : '') + '" role="dialog" aria-modal="true"><div class="mh"><h3>' + title + '</h3><button class="x" type="button" aria-label="Close">✕</button></div>' +
     '<form class="mform"><div class="mb"><p class="err" hidden></p>' + body + '</div><div class="mf"><button type="button" class="btn cancel">Cancel</button>' +
     (opts.ok !== false ? '<button type="submit" class="btn ' + (opts.danger ? 'red' : 'gold') + ' ok">' + (opts.ok || 'Save') + '</button>' : '') + '</div></form></div>';
   $('#modals').appendChild(ov);
@@ -1290,7 +1295,7 @@ function saleModal(placeId, opts){
     (INVOICES ? '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label>' + invoiceFields(old, placeId)
       : '<div class="two">' + buyerField(old) + '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>');
   const title = old ? 'Edit Sale' : single ? 'Sell ' + esc(bookName(opts.book)) : 'Multiple Book Sale';
-  const ov = modal(title, body, { wide: !single, ok: old ? 'Save changes' : 'Record sale',
+  const ov = modal(title, body, { wide: true, fixed: true, ok: old ? 'Save changes' : 'Record sale',
     onOk: async form => {
       read();
       const ls = lines.filter(l => l.b && l.q > 0).map(l => ({ book: l.b, qty: l.q, price: Number(l.p) || 0 }));

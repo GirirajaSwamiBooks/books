@@ -106,6 +106,8 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('books arrived at the event', await pg.evaluate(() => (D.stock.E1 || {}).B1 === 40));
     // sell one
     await pg.click('.card [data-act=sell][data-book=B1]'); await wait(200);
+    { const z = await pg.evaluate(() => { const r = document.querySelector('.modal').getBoundingClientRect(); return [r.width, r.height]; });
+      ok('a one-book sale opens at the same steady size', z[1] > 500); }
     await pg.click('.modal [data-b=B1] [data-st="1"]');
     await shot(pg, 'p-sell');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
@@ -116,9 +118,11 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.tap('.modal .sl .pp-in'); await wait(150); await pg.fill('.pp-full .pp-in', 'hindi'); await wait(100);
     await pg.tap('.pp-full .pp-row >> text=Bhagavad Gita As It Is (Hindi)'); await wait(250);
     ok('…a book once chosen starts at 1', await pg.evaluate(() => document.querySelector('.modal [name=q_0]').value === '1' && document.querySelector('#saleTotal').textContent.includes('300')));
+    const sz0 = await pg.evaluate(() => { const r = document.querySelector('.modal').getBoundingClientRect(); return [r.width, r.height]; });
     await pg.tap('.modal [data-more]'); await wait(300);
     ok('…＋ Add another book opens the next search', await pg.isVisible('.pp-full'));
     await pg.fill('.pp-full .pp-in', 'self'); await wait(100); await pg.tap('.pp-full .pp-row'); await wait(250);
+    ok('the sale window keeps one size as books are added', await pg.evaluate(z => { const r = document.querySelector('.modal').getBoundingClientRect(); return Math.abs(r.width - z[0]) < 1 && Math.abs(r.height - z[1]) < 1; }, sz0));
     ok('…a book already on a line is not offered again', await pg.evaluate(() => ![...document.querySelectorAll('.modal [name=b_1] option')].some(o => o.value === 'B2')));
     await pg.click('.modal [data-b=B3] [data-st="1"]'); await pg.click('.modal [data-b=B3] [data-st="1"]');
     await shot(pg, 'p-multisale');
