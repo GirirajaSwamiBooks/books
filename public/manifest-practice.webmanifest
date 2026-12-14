@@ -1,0 +1,13 @@
+{
+  "name": "Book Sales Practice",
+  "short_name": "Practice",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff3c4",
+  "theme_color": "#d9802f",
+  "icons": [
+    { "src": "icon-practice-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-practice-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -42,7 +42,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
         const rel = new URL(u).pathname.slice(1).replace(/^practice\//, '') || 'index.html';
         const f = path.join(ROOT, rel);
         if (rel === 'config.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace(/ SERVER_URL:\s*'[^']*'/, " SERVER_URL: '" + api + "'").replace(/PRACTICE_SERVER_URL:\s*'[^']*'/, "PRACTICE_SERVER_URL: '" + papi + "'") + (process.env.REAL ? '' : '\nwindow.APP_CONFIG.INVOICES = true;') });
-        if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : rel.endsWith('.png') ? 'image/png' : rel.endsWith('.jpeg') ? 'image/jpeg' : rel.endsWith('.woff2') ? 'font/woff2' : 'text/javascript' });
+        if (fs.existsSync(f)) return route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: rel.endsWith('.html') ? 'text/html' : rel.endsWith('.svg') ? 'image/svg+xml' : rel.endsWith('.png') ? 'image/png' : rel.endsWith('.jpeg') ? 'image/jpeg' : rel.endsWith('.woff2') ? 'font/woff2' : rel.endsWith('.webmanifest') ? 'application/manifest+json' : 'text/javascript' });
         return route.fulfill({ status: 404, body: '' });
       }
       return route.fulfill({ status: 204, body: '' });
@@ -158,6 +158,19 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => location.hash = '#/expenses'); await wait(300);
     ok('390px: expenses fit', await fits(pg));
     await shot(pg, 'p-expenses');
+    // "Add to home screen": the phone's install offer shows our pop-up; Not now is remembered
+    ok('the app has a manifest with the app icons', await pg.evaluate(async () => { const m = await (await fetch(document.querySelector('link[rel=manifest]').href)).json(); return m.icons.length === 2 && m.display === 'standalone'; }));
+    await pg.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => { window.__installed = true; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); });
+    await wait(200);
+    ok('phones are offered Add to home screen', await pg.isVisible('#pwa >> text=to your home screen'));
+    ok('390px: the pop-up fits', await fits(pg) && await pg.evaluate(() => { const r = document.querySelector('#pwa').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }));
+    await pg.screenshot({ path: path.join(OUT, 'p-add-to-home.png') });
+    await pg.tap('#pwa [data-pwa=add]'); await wait(200);
+    ok('Add opens the phone\u2019s own install window', await pg.evaluate(() => window.__installed === true && document.querySelector('#pwa').hidden));
+    await pg.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => {}; e.userChoice = Promise.resolve({ outcome: 'dismissed' }); window.dispatchEvent(e); }); await wait(200);
+    await pg.tap('#pwa [data-pwa=no]'); await wait(100);
+    await pg.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => {}; e.userChoice = Promise.resolve({}); window.dispatchEvent(e); }); await wait(200);
+    ok('Not now is remembered on this phone', await pg.evaluate(() => document.querySelector('#pwa').hidden && Number(localStorage.getItem('pwaNotNow')) > Date.now()));
     ok('phone header shows both pictures', await pg.evaluate(() => [...document.querySelectorAll('#hdr .pic')].every(i => getComputedStyle(i).visibility === 'visible' && i.getBoundingClientRect().width > 40)));
     // Activity Log on a phone: days, lines of a stock change, deleting one line
     await pg.evaluate(() => location.hash = '#/log'); await wait(600);

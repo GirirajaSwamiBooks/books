@@ -8,6 +8,9 @@
 <title>Book Sales</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Book Sales">
 <meta name="theme-color" content="#d9802f">
 <script src="config.js"></script>
 <script>
@@ -16,6 +19,8 @@ if (/\/practice\/(index\.html)?$/.test(location.pathname) || /[?&]practice(=|&|$
   document.documentElement.classList.add('practice');
   document.querySelector('link[rel=icon]').outerHTML = '<link rel="icon" href="favicon-practice.png" type="image/png">';
   document.querySelector('link[rel=apple-touch-icon]').href = 'apple-touch-icon-practice.png';
+  document.querySelector('link[rel=manifest]').href = 'manifest-practice.webmanifest';
+  document.querySelector('meta[name=apple-mobile-web-app-title]').content = 'Practice';
 }
 </script>
 <style>
@@ -255,6 +260,12 @@ textarea.in{min-height:90px;resize:vertical}
 .modal .mf{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line2);flex-wrap:wrap}
 .modal .err{color:var(--red);font-weight:600;margin:0 0 10px}
 
+/* "Add to home screen" pop-up (phones only) */
+#pwa{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:85;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:12px;display:grid;grid-template-columns:48px 1fr;gap:6px 12px;align-items:center;max-width:460px;margin:0 auto}
+#pwa[hidden]{display:none}
+#pwa .pwa-ic{width:48px;height:48px;border-radius:11px;grid-row:span 2}
+#pwa .pwa-tx{font-size:14.5px;line-height:1.35}
+#pwa .pwa-b{display:flex;gap:8px;justify-content:flex-end}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#2d2a26;color:#fff;border-radius:10px;padding:10px 16px;z-index:80;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 #toast.bad{background:var(--red)}
@@ -380,6 +391,7 @@ details.invd[open]>summary{margin-bottom:6px}
 
 <div id="modals"></div>
 <div id="toast"></div>
+<div id="pwa" hidden role="dialog" aria-label="Add to home screen"><img src="icon-192.png" alt="" class="pwa-ic"><div class="pwa-tx"></div><div class="pwa-b"></div></div>
 
 <script>
 'use strict';
@@ -1435,6 +1447,34 @@ async function showSignIn(){
   sc.onload = draw; sc.onerror = () => { err.textContent = 'Could not load Google sign-in. Check the internet connection and reload.'; err.hidden = false; };
   document.head.appendChild(sc);
 }
+/* ---------- add to home screen (a progressive web app) ----------
+   Phones only. Android/Chrome: the phone's own "Install" window. iPhone/iPad: how to do it
+   in Safari. "Not now" is remembered on this phone for 30 days (nothing is saved on the server). */
+let PWA_EVT = null;
+const PWA_KEY = (PRACTICE ? 'practice:' : '') + 'pwaNotNow';
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); PWA_EVT = e; if (!$('#app').hidden) pwaOffer(); });
+window.addEventListener('appinstalled', () => { $('#pwa').hidden = true; });
+function pwaOffer(){
+  const box = $('#pwa');
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const phone = matchMedia('(pointer:coarse)').matches && innerWidth < 900;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const later = Number(localStorage.getItem(PWA_KEY) || 0);
+  if (standalone || !phone || Date.now() < later || !box.hidden || (!PWA_EVT && !ios)) return;
+  const name = PRACTICE ? 'the Practice Space' : esc((S && S.settings.appName) || 'Book Sales');
+  $('.pwa-ic', box).src = PRACTICE ? 'icon-practice-192.png' : 'icon-192.png';
+  $('.pwa-tx', box).innerHTML = PWA_EVT ? '<b>Add ' + name + ' to your home screen?</b><br>It opens like an app, in one tap.'
+    : '<b>Add ' + name + ' to your home screen:</b> in Safari, tap <b>Share</b> (the square with an arrow pointing up), then <b>Add to Home Screen</b>.';
+  $('.pwa-b', box).innerHTML = '<button type="button" class="btn sm" data-pwa="no">Not now</button>' + (PWA_EVT ? '<button type="button" class="btn gold sm" data-pwa="add">Add</button>' : '');
+  box.hidden = false;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-pwa]'); if (!b) return;
+  $('#pwa').hidden = true;
+  if (b.dataset.pwa === 'add' && PWA_EVT) { const ev = PWA_EVT; PWA_EVT = null; ev.prompt(); const r = await ev.userChoice.catch(() => ({})); if (r.outcome === 'accepted') return; }
+  localStorage.setItem(PWA_KEY, String(Date.now() + 30 * 864e5));
+});
 async function start(){
   try {
     setStatus('busy', 'Loading…');
@@ -1442,6 +1482,7 @@ async function start(){
     if (!j.state) throw new Error('No data');
     $('#signin').hidden = true; $('#app').hidden = false;
     setStatus('', 'Up to date · ' + nowHM());
+    setTimeout(pwaOffer, 1500);
   } catch (e) {
     if (!TOKEN) return;
     $('#signin').hidden = false; $('#siLead').textContent = 'Could not load the app.';
