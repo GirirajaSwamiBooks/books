@@ -302,6 +302,11 @@ textarea.in{min-height:90px;resize:vertical}
 #toast .btn{margin-left:8px;vertical-align:middle;color:var(--ink);background:#fff}
 details.invd{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel2)}
 .invwho{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+#sigForm{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.sigh{margin:0 0 6px;font-size:16px}
+.sigrow{display:grid;grid-template-columns:auto 1fr var(--ctl);gap:8px;align-items:center;margin-bottom:8px}
+.sigrow .btn{width:var(--ctl);height:var(--ctl);padding:0}
+.sigp{display:flex;gap:5px;align-items:center;font-size:14px;color:var(--muted);white-space:nowrap;cursor:pointer}
 details.invd>summary{cursor:pointer;font-weight:600;-webkit-tap-highlight-color:transparent;user-select:none}
 details.invd[open]>summary{margin-bottom:6px}
 
@@ -489,7 +494,7 @@ function derive(){
     let g = D.saleById[s.id];
     s.ship = Number(s.ship) || 0;
     if (!g) { g = D.saleById[s.id] = { id: s.id, when: s.when, place: s.place, pay: s.pay, status: s.status, buyer: s.buyer, note: s.note, by: s.by, paidOn: s.paidOn, lines: [], total: s.ship,
-      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship }; D.sales.push(g); }
+      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship, invFrom: s.invFrom || '', invSig: s.invSig || '' }; D.sales.push(g); }
     g.lines.push(s); g.total += s.amount;
   });
   D.sales.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : (b.id.slice(1) - a.id.slice(1)));
@@ -870,15 +875,35 @@ function pgSettings(){
     (SHEET.sheetUrl ? '<p>✅ Connected' + (SHEET.sheetSeen ? ' · last checked ' + fmtWhen(SHEET.sheetSeen) : '') + '</p>' : '<p style="color:var(--muted)">Not connected yet.</p>') +
     '<button class="btn sm" data-act="newLinkCode">Make a new link code</button> <span style="color:var(--muted);font-size:13px">(the old code stops working)</span>';
   if (!PRACTICE) g = '<details class="invd sheetadv"><summary>Spreadsheet Setup Settings (Advanced)</summary>' + g + '</details>';
-  const d = invDetails();
-  const inv = '<form id="invForm"><p style="margin-top:0">Printed on your invoices. The first line of each box is printed in bold.</p>' +
-    '<p class="invwho">' + (d.own ? 'You are using <b>your own</b> invoice details. <button type="button" class="btn sm" data-act="invUseAll">Use everyone\u2019s instead</button>' : 'You are using <b>everyone\u2019s</b> invoice details.') + '</p>' +
-    '<div class="two"><label class="f"><span>Seller (name, address, contacts)</span><textarea class="in" name="invSeller" rows="7" placeholder="SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST&#10;House #160, Raman Reti Bageecha, …&#10;Contact: …&#10;Email: …">' + esc(d.invSeller) + '</textarea></label>' +
-    '<label class="f"><span>Bank details for payment</span><textarea class="in" name="invBank" rows="7" placeholder="Account Name: …&#10;Bank: …&#10;IFSC Code: …&#10;PAN: …">' + esc(d.invBank) + '</textarea></label></div>' +
-    '<label class="f"><span>Signed digitally by <small style="text-transform:none;letter-spacing:0">(leave empty to use the name of whoever makes the invoice)</small></span><input class="in" name="invSigner" maxlength="80" value="' + esc(d.invSigner || '') + '"></label>' +
-    '<div class="btns"><button class="btn gold" type="submit">Save for me only</button><button type="button" class="btn" data-act="invForAll">Save for everyone</button></div></form>';
+  const inv = '<div id="invBox">' + invPanel() + '</div>';
   return crumbs(null) + '<div class="grid">' + panel('Settings', body, { full: true }) + (INVOICES ? panel('Invoices', inv, { full: true }) : '') + '<section class="panel full"><div class="pb">' + g + '</div></section>' + '</div>';
 }
+
+/* Settings › Invoices: the details for a region (or all regions), and my signature names. */
+let INV_REG = 'all';
+function invPanel(){
+  if (INV_REG !== 'all' && !D.places[INV_REG]) INV_REG = 'all';
+  const reg = INV_REG, d = invDetails(reg), where = reg === 'all' ? 'all regions' : esc(D.places[reg].name), me = myInv();
+  const opt = (v, t) => '<option value="' + esc(v) + '"' + (v === reg ? ' selected' : '') + '>' + esc(t) + '</option>';
+  const who = d.own ? '<span>You are using <b>your own</b> invoice details for ' + where + '.</span><button type="button" class="btn sm" data-act="invUseAll">Use everyone\u2019s instead</button>'
+    : d.fromMyDefault ? 'Nothing is saved for ' + where + ' yet, so <b>your own</b> default details are used.'
+    : d.fromDefault ? 'Nothing is saved for ' + where + ' yet, so the default details (all regions) are used.'
+    : 'You are using <b>everyone\u2019s</b> invoice details for ' + where + '.';
+  const sigs = me.sig.length ? me.sig : [mySigs().primary], p = me.sig.length ? Math.min(me.p, me.sig.length - 1) : 0;
+  return '<form id="invForm"><p style="margin-top:0">Printed on your invoices. The first line of each box is printed in bold.</p>' +
+    '<label class="f"><span>Region</span><select class="in" name="invRegion">' + opt('all', 'All regions (default)') +
+      regionsSorted().filter(g => !g.closed || g.id === reg).map(g => opt(g.id, g.name)).join('') + '</select></label>' +
+    '<p class="invwho">' + (d.own ? who : '<span>' + who + '</span>') + '</p>' +
+    '<div class="two"><label class="f"><span>Seller (name, address, contacts)</span><textarea class="in" name="invSeller" rows="7" placeholder="SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST&#10;House #160, Raman Reti Bageecha, …&#10;Contact: …&#10;Email: …">' + esc(d.invSeller) + '</textarea></label>' +
+    '<label class="f"><span>Bank details for payment</span><textarea class="in" name="invBank" rows="7" placeholder="Account Name: …&#10;Bank: …&#10;IFSC Code: …&#10;PAN: …">' + esc(d.invBank) + '</textarea></label></div>' +
+    '<div class="btns"><button class="btn gold" type="submit">Save for me only</button><button type="button" class="btn" data-act="invForAll">Save for everyone</button></div></form>' +
+    '<form id="sigForm"><h4 class="sigh">My signatures</h4><p style="margin-top:0">Printed after \u201cSigned digitally by\u201d. Your primary one is chosen for you on each sale; you can pick another there.</p>' +
+    '<div id="sigRows">' + sigs.map((x, i) => sigRow(x, i === p)).join('') + '</div>' +
+    '<div class="btns"><button type="button" class="btn sm" data-act="sigAdd">+ Add a signature</button></div>' +
+    '<div class="btns"><button class="btn gold" type="submit">Save my signatures</button></div></form>';
+}
+const sigRow = (x, on) => '<div class="sigrow"><label class="sigp" title="Primary signature"><input type="radio" name="sigPrimary"' + (on ? ' checked' : '') + '> Primary</label>' +
+  '<input class="in" name="sig" maxlength="80" placeholder="Name as signed" value="' + esc(x || '') + '"><button type="button" class="btn sm" data-act="sigDel" aria-label="Remove">\u2715</button></div>';
 
 /* ---------- pop-up windows ---------- */
 function modal(title, body, opts){
@@ -1038,7 +1063,7 @@ function saleModal(placeId, opts){
     '<label class="f"><span>Paid?</span>' + statusChips(old && old.status) + '</label>' +
     '<div class="two"><label class="f"><span>Buyer’s name <small style="text-transform:none;letter-spacing:0">(needed if still to be paid)</small></span><input class="in" name="buyer" maxlength="80" value="' + esc(old ? old.buyer : '') + '"></label>' +
     '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>' +
-    (INVOICES ? invoiceFields(old) : '');
+    (INVOICES ? invoiceFields(old, placeId) : '');
   const title = old ? 'Edit Sale' : single ? 'Sell ' + esc(bookName(opts.book)) : 'Multiple Book Sale';
   const ov = modal(title, body, { wide: !single, ok: old ? 'Save changes' : 'Record sale',
     onOk: async form => {
@@ -1047,7 +1072,8 @@ function saleModal(placeId, opts){
       if (!ls.length) throw new Error(lines.some(l => l.b) ? 'Please choose how many copies.' : 'Please choose a book.');
       const status = (form.querySelector('[name=status]:checked') || {}).value;
       const pay = (form.querySelector('[name=pay]:checked') || {}).value;
-      const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billPhone: val(form, 'billPhone'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), ship: val(form, 'ship') };
+      const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billPhone: val(form, 'billPhone'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), ship: val(form, 'ship'), invFrom: val(form, 'invFrom'), invSig: val(form, 'invSig') };
+      if (mySigs().none && inv.invSig === mySigs().primary) inv.invSig = '';   // no signatures of my own yet: follow Settings
       const j = await call('sell', Object.assign({ id: old ? old.id : '', place: placeId, lines: ls, pay, status, buyer: val(form, 'buyer'), note: val(form, 'note') }, inv));
       const sale = D.saleById[j.id];
       if (!old && sale && sale.inv && INVOICES) { toast('Sale recorded · ' + sale.inv + ' · ' + rs(sale.total), false, { label: '📄 Invoice', act: 'invoice', id: sale.id }); return ''; }
@@ -1100,7 +1126,10 @@ function donationModal(placeId, old){
    Every sale of books has an invoice number per region (given by the server). The fields
    below go on the sale; the PDF is made on the device (vendor/html2pdf), so it costs the
    server nothing. Its QR code opens the server's check page (/verify). */
-function invoiceFields(old){
+function invoiceFields(old, placeId){
+  const from = (old && old.invFrom) || regionOfPlace(placeId), sg = mySigs(), sig = (old && old.invSig) || sg.primary;
+  const sigs = sg.list.includes(sig) ? sg.list : [sig].concat(sg.list);
+  const opt = (v, t, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>';
   const v = k => esc(old && old[k] ? old[k] : ''), open = old && (old.billAddr || old.billGst || old.billContact || old.billPhone || old.billEmail || old.disc || old.ship);
   return '<details class="invd"' + (open ? ' open' : '') + '><summary>Invoice details <small style="font-weight:400;color:var(--muted)">(optional)</small></summary>' +
     '<div class="sm" style="color:var(--muted);margin-bottom:6px">The buyer’s name above is who the invoice is billed to.</div>' +
@@ -1110,7 +1139,10 @@ function invoiceFields(old){
     '<div class="two"><label class="f"><span>Contact person</span><input class="in" name="billContact" maxlength="80" value="' + v('billContact') + '"></label>' +
     '<label class="f"><span>Phone</span><input class="in" name="billPhone" type="tel" inputmode="tel" maxlength="30" value="' + v('billPhone') + '"></label></div>' +
     '<div class="two"><label class="f"><span>Discount (%)</span><input class="in" name="disc" type="number" inputmode="decimal" min="0" max="100" step="any" value="' + v('disc') + '"></label>' +
-    '<label class="f"><span>Courier charges (₹)</span><input class="in" name="ship" type="number" inputmode="decimal" min="0" step="any" value="' + v('ship') + '"></label></div></details>';
+    '<label class="f"><span>Courier charges (₹)</span><input class="in" name="ship" type="number" inputmode="decimal" min="0" step="any" value="' + v('ship') + '"></label></div>' +
+    '<div class="two"><label class="f"><span>Invoice details from</span><select class="in" name="invFrom">' + opt('all', 'All regions (default)', from === 'all') +
+      regionsSorted().filter(g => !g.closed || g.id === from).map(g => opt(g.id, g.name, g.id === from)).join('') + '</select></label>' +
+    '<label class="f"><span>Signed by</span><select class="in" name="invSig">' + sigs.map(x => opt(x, x, x === sig)).join('') + '</select></label></div></details>';
 }
 function loadScript(src){
   return loadScript[src] || (loadScript[src] = new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res;
@@ -1120,16 +1152,41 @@ const money = n => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDig
 const dotDate = w => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(w || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : esc(w); };
 // A book's title, with its language when another book has the same title.
 function invTitle(id){ const b = D.books[id]; if (!b) return bookName(id); return b.lang && S.books.some(x => x.id !== id && x.title === b.title) ? b.title + ' (' + b.lang + ')' : b.title; }
-/* Invoice details: this person's own (Settings › Invoices › Save for me only), or everyone's. */
-function invDetails(){
-  let own = null; try { own = JSON.parse(S.settings['inv:' + String(S.me.login || '').toLowerCase()] || 'null'); } catch (x) {}
-  const st = S.settings;
-  return own ? Object.assign({ own: true }, own) : { own: false, invSeller: st.invSeller, invBank: st.invBank, invSigner: st.invSigner };
+/* Invoice details by region ('all' = the default). Mine for that region, else everyone's for it,
+   else my own default, else everyone's default. My own row: { d, r: { region: details }, sig, p }
+   (older rows were { invSeller, invBank, invSigner }); the server keeps the same shape (myInv_). */
+function myInv(){
+  let o = null; try { o = JSON.parse(S.settings['inv:' + String(S.me.login || '').toLowerCase()] || 'null'); } catch (x) {}
+  o = o && typeof o === 'object' ? o : {};
+  if (o.invSeller !== undefined || o.invBank !== undefined || o.invSigner !== undefined)
+    o = { d: { invSeller: o.invSeller || '', invBank: o.invBank || '' }, sig: o.invSigner ? [o.invSigner] : [] };
+  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0 };
 }
-const invFormValues = f => ({ invSeller: f.elements.invSeller.value, invBank: f.elements.invBank.value, invSigner: f.elements.invSigner.value });
+function sharedInv(reg){
+  const st = S.settings; let x = null;
+  if (reg && reg !== 'all') { try { x = JSON.parse(st['invr:' + reg] || 'null'); } catch (e) {} }
+  return x && (x.invSeller || x.invBank) ? { invSeller: x.invSeller || '', invBank: x.invBank || '', set: true } : { invSeller: st.invSeller, invBank: st.invBank, set: reg === 'all' };
+}
+function invDetails(reg){
+  reg = reg || 'all';
+  const me = myInv(), mine = reg === 'all' ? me.d : me.r[reg];
+  if (mine) return { own: true, invSeller: mine.invSeller || '', invBank: mine.invBank || '' };
+  const sh = sharedInv(reg);
+  if (!sh.set && me.d) return { own: false, fromMyDefault: true, invSeller: me.d.invSeller || '', invBank: me.d.invBank || '' };
+  return { own: false, fromDefault: !sh.set, invSeller: sh.invSeller || '', invBank: sh.invBank || '' };
+}
+// My signature names (the primary first in the list it gives), or the old shared one, or my name.
+function mySigs(){
+  const me = myInv();
+  if (me.sig.length) return { list: me.sig, primary: me.sig[Math.min(me.p, me.sig.length - 1)] };
+  const one = String(S.settings.invSigner || '').trim() || S.me.name;
+  return { list: [one], primary: one, none: true };
+}
+const regionOfPlace = id => (D.places[id] && D.places[id].region) || 'all';
+const invFormValues = f => ({ invSeller: f.elements.invSeller.value, invBank: f.elements.invBank.value });
 function invoiceHtml(sale){
-  const st = invDetails(), nl = x => String(x || "").split("\n").map(y => y.trim()).filter(Boolean), seller = nl(st.invSeller), bank = nl(st.invBank);
-  const signer = String(st.invSigner || '').trim() || S.me.name;   // Settings › Invoices, or whoever makes it
+  const st = invDetails(sale.invFrom || regionOfPlace(sale.place)), nl = x => String(x || "").split("\n").map(y => y.trim()).filter(Boolean), seller = nl(st.invSeller), bank = nl(st.invBank);
+  const signer = String(sale.invSig || '').trim() || mySigs().primary;   // chosen on the sale, else my primary signature
   const books = sale.lines.filter(l => l.book !== 'DONATION');
   const basic = books.reduce((t, l) => t + l.qty * l.price, 0), net = books.reduce((t, l) => t + l.amount, 0);
   const grand = net + sale.ship, multi = a => a.map((x, i) => i ? esc(x) : '<b>' + esc(x) + '</b>').join('<br>');
@@ -1331,10 +1388,12 @@ document.addEventListener('click', async e => {
       case 'invForAll': {
         if (!await sure('Change the invoice details for everyone?', 'Everyone who hasn\u2019t saved their own invoice details will see these on their invoices from now on. ' +
           'People who saved their own keep theirs. You will use these too.', 'Change for everyone')) return;
-        await call('saveSettings', { settings: invFormValues($('#invForm')), clearMyInvoice: true });
+        await call('saveInvoiceDetails', { region: INV_REG, details: invFormValues($('#invForm')), forAll: true });
         return toast('Saved for everyone');
       }
-      case 'invUseAll': await call('saveMyInvoice', { clear: true }); return toast('You are using everyone\u2019s invoice details');
+      case 'invUseAll': await call('saveInvoiceDetails', { region: INV_REG, details: null }); return toast('You are using everyone\u2019s invoice details');
+      case 'sigAdd': { const box = $('#sigRows'); box.insertAdjacentHTML('beforeend', sigRow('', !box.children.length)); return $('#sigRows .sigrow:last-child [name=sig]').focus(); }
+      case 'sigDel': { const row = b.closest('.sigrow'), was = $('[name=sigPrimary]', row).checked; row.parentNode.removeChild(row); const f = $('#sigRows [name=sigPrimary]'); if (was && f) f.checked = true; return; }
       case 'deleteSale': { const s = D.saleById[id]; if (!await sure('Delete this sale?', s.lines.map(l => l.book === 'DONATION' ? 'Donation' : l.qty + ' × ' + esc(bookName(l.book))).join(', ') + ' · ' + rs(s.total) + '. The books go back into stock.', 'Delete')) return; await call('deleteSale', { id }); return toast('Sale deleted'); }
       case 'markPaid': {
         const s = D.saleById[id];
@@ -1391,7 +1450,17 @@ document.addEventListener('click', async e => {
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'invForm') return;
   e.preventDefault();
-  try { await call('saveMyInvoice', { mine: invFormValues(e.target) }); toast('Saved for you only'); } catch (x) { toast(x.message, true); }
+  try { await call('saveInvoiceDetails', { region: INV_REG, details: invFormValues(e.target) }); toast('Saved for you only'); } catch (x) { toast(x.message, true); }
+});
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'sigForm') return;
+  e.preventDefault();
+  const rows = $$('#sigRows .sigrow').map(r => ({ v: $('[name=sig]', r).value.trim(), on: $('[name=sigPrimary]', r).checked })).filter(x => x.v);
+  try { await call('saveMySignatures', { signers: rows.map(x => x.v), primary: Math.max(0, rows.findIndex(x => x.on)) }); toast('Signatures saved'); } catch (x) { toast(x.message, true); }
+});
+document.addEventListener('change', e => {
+  if (e.target.name !== 'invRegion' || !e.target.closest('#invForm')) return;
+  INV_REG = e.target.value; $('#invBox').innerHTML = invPanel();
 });
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'setForm') return;

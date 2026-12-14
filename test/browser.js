@@ -133,7 +133,9 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.tap('.modal details.invd summary'); await pg.fill('.modal [name=billAddr]', 'ISKCON Gifts, Kondhwa Budruk, Pune 411048'); await pg.fill('.modal [name=billGst]', '27AAATI0017P5ZJ');
     await pg.fill('.modal [name=billContact]', 'Krishnakatha Das'); await pg.fill('.modal [name=billPhone]', '09689880781'); await pg.fill('.modal [name=disc]', '25'); await pg.fill('.modal [name=ship]', '40');
     ok('the sale total takes off the discount and adds the courier', await pg.evaluate(() => { const want = Math.round((D.books.B2.price * 1 + D.books.B3.price * 3) * 75) / 100 + 40; return document.querySelector('#saleTotal').textContent.replace(/[^\d.]/g, '') == want; }));
+    ok('the sale picks its region\u2019s invoice details and my signature', await pg.evaluate(() => document.querySelector('.modal [name=invFrom]').value === 'R1' && document.querySelector('.modal [name=invSig]').value === mySigs().primary && document.querySelector('.modal [name=invFrom] option[value=all]').textContent === 'All regions (default)'));
     ok('390px: sale window with invoice details fits', await fits(pg));
+    await (await pg.$('.modal details.invd')).screenshot({ path: path.join(OUT, 'sale-invoice-choices.png') });
     await shot(pg, 'p-sale-invoice-details');
     await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('pending sale saved, 25% off', await pg.evaluate(() => S.sales.some(s => s.status === 'pending' && s.buyer === 'Ramesh') && S.sales.filter(s => s.buyer === 'Ramesh').reduce((t, s) => t + s.amount + s.ship, 0) === 602.5));
@@ -289,12 +291,35 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       await pg.click('details.sheetadv > summary'); }
     await pg.fill('[name=invSeller]', 'SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST\nHouse #160, Raman Reti Bageecha,\nParikrama Marg, Raman Reti,\nVrindavan - 281121, Uttar Pradesh, India.\nContact: Radhapadadhuli Dasi\nEmail: trust@example.org');
     await pg.fill('[name=invBank]', 'Account Name: SRI GIRIRAJ MAHARAJ ART AND PHILOSOPHY CHARITABLE TRUST\nBank of India Current A/C: 0000\nIFSC Code: BKID0000000\nPAN: AAAAA0000A');
-    await pg.fill('[name=invSigner]', 'Radhapadadhuli Dasi'); await pg.click('text=Save for me only'); await wait(300);
+    ok('Settings › Invoices starts on All regions', await pg.evaluate(() => document.querySelector('#invForm [name=invRegion]').value === 'all'));
+    await pg.click('text=Save for me only'); await wait(300);
     ok('invoice details save for me only', await pg.evaluate(() => { const d = invDetails(); return d.own && /^SRI GIRIRAJ/.test(d.invSeller) && /IFSC/.test(d.invBank) && !S.settings.invSeller; }) && await pg.isVisible('text=Use everyone\u2019s instead'));
     await pg.click('[data-act=invForAll]'); await wait(200);
     ok('Save for everyone warns first', await pg.isVisible('.modal >> text=Change the invoice details for everyone?'));
     await pg.click('.modal .ok'); await wait(400);
-    ok('…then saves for everyone, and I use everyone\u2019s', await pg.evaluate(() => { const d = invDetails(); return !d.own && /^SRI GIRIRAJ/.test(S.settings.invSeller) && d.invSigner === 'Radhapadadhuli Dasi'; }));
+    ok('…then saves for everyone, and I use everyone\u2019s', await pg.evaluate(() => { const d = invDetails(); return !d.own && /^SRI GIRIRAJ/.test(S.settings.invSeller); }));
+    // My signatures: several, one primary
+    await pg.fill('#sigRows .sigrow:nth-child(1) [name=sig]', 'Radhapadadhuli Dasi');
+    await pg.click('[data-act=sigAdd]'); await pg.fill('#sigRows .sigrow:nth-child(2) [name=sig]', 'R. P. Dasi');
+    await pg.click('[data-act=sigAdd]'); await pg.fill('#sigRows .sigrow:nth-child(3) [name=sig]', 'Gone Soon'); await pg.click('#sigRows .sigrow:nth-child(3) [data-act=sigDel]');
+    await pg.check('#sigRows .sigrow:nth-child(1) [name=sigPrimary]');
+    await pg.click('text=Save my signatures'); await wait(400);
+    ok('several signatures save, one of them primary', await pg.evaluate(() => { const m = myInv(); return m.sig.join('|') === 'Radhapadadhuli Dasi|R. P. Dasi' && mySigs().primary === 'Radhapadadhuli Dasi'; }));
+    await pg.check('#sigRows .sigrow:nth-child(2) [name=sigPrimary]'); await pg.click('text=Save my signatures'); await wait(400);
+    ok('…and the primary can change', await pg.evaluate(() => mySigs().primary === 'R. P. Dasi' && document.querySelector('#sigRows .sigrow:nth-child(2) [name=sigPrimary]').checked));
+    await pg.check('#sigRows .sigrow:nth-child(1) [name=sigPrimary]'); await pg.click('text=Save my signatures'); await wait(400);
+    // A region's own details: pick it in the drop-down, save for everyone
+    await pg.evaluate(() => { const x = document.querySelector('#invForm [name=invRegion]'); x.value = 'R1'; x.dispatchEvent(new Event('change', { bubbles: true })); }); await wait(150);
+    ok('choosing a region shows that nothing is saved for it yet', await pg.evaluate(() => /Nothing is saved for South India yet/.test(document.querySelector('#invForm .invwho').textContent) && /^SRI GIRIRAJ/.test(document.querySelector('#invForm [name=invSeller]').value)));
+    await pg.fill('[name=invSeller]', 'SOUTH INDIA BOOK TRUST\nChennai'); await pg.click('[data-act=invForAll]'); await wait(200); await pg.click('.modal .ok'); await wait(400);
+    ok('a region\u2019s details save for everyone', await pg.evaluate(() => JSON.parse(S.settings['invr:R1']).invSeller === 'SOUTH INDIA BOOK TRUST\nChennai' && /^SRI GIRIRAJ/.test(S.settings.invSeller) && document.querySelector('#invForm [name=invRegion]').value === 'R1'));
+    for (const w of [390, 1280]) { await pg.setViewportSize({ width: w, height: 900 }); await wait(150);
+      ok('invoice settings fit at ' + w + 'px', await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await (await pg.$('#invBox')).screenshot({ path: path.join(OUT, 'inv-settings-' + w + '.png') }); }
+    ok('a sale in that region prints its details; one set to All regions prints the default', await pg.evaluate(async () => { await loadScript('vendor/qrcode.js'); const s = D.sales.find(x => x.inv);
+      return /SOUTH INDIA BOOK TRUST/.test(invoiceHtml(s)) && /SRI GIRIRAJ MAHARAJ/.test(invoiceHtml(Object.assign({}, s, { invFrom: 'all' }))) && /R\. P\. Dasi/.test(invoiceHtml(Object.assign({}, s, { invSig: 'R. P. Dasi' }))); }));
+    await pg.evaluate(() => { const x = document.querySelector('#invForm [name=invRegion]'); x.value = 'all'; x.dispatchEvent(new Event('change', { bubbles: true })); }); await wait(150);
+    await pg.evaluate(() => { const s = D.sales.find(x => x.inv); s.invFrom = 'all'; });
     await shot(pg, 'c-settings');
     ok('1280px: settings fit', await fits(pg));
     // the invoice itself, drawn on screen to look at (the PDF is this, as a picture)

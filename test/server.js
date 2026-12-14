@@ -327,6 +327,35 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('the check page says genuine, cancelled or not genuine', /Genuine invoice/.test(verifyPage({ ok: true, inv: 'X 1', total: 5 })) && /cancelled/.test(verifyPage({ ok: true, cancelled: true })) && /Not a genuine/.test(verifyPage({ ok: false })));
   ok('the check page shows a payment still to come', /Still to be paid/.test(verifyPage({ ok: true, inv: 'X 1', total: 5, pending: true })) && /Paid/.test(verifyPage({ ok: true, inv: 'X 1', total: 5 })));
   ok('the check page escapes names', !/<script>/.test(verifyPage({ ok: true, buyer: '<script>x</script>' })));
+  // Invoice details by region, and several signatures per person (one primary).
+  const me = () => A('state').state.settings['inv:gita@gmail.com'];
+  A('saveInvoiceDetails', { region: 'all', details: null });
+  let w7 = changes(); A('saveInvoiceDetails', { region: RV, details: { invSeller: 'VRINDAVAN TRUST\nRaman Reti', invBank: 'SBI Vrindavan' }, forAll: true });
+  let st3 = A('state').state;
+  ok('a region’s details for everyone: one row', changes() - w7 <= 4 && JSON.parse(st3.settings['invr:' + RV]).invSeller === 'VRINDAVAN TRUST\nRaman Reti' && st3.settings.invSeller === 'SRI GIRIRAJ TRUST\nVrindavan');
+  w7 = changes(); A('saveInvoiceDetails', { region: RV, details: { invSeller: 'VRINDAVAN TRUST\nRaman Reti', invBank: 'SBI Vrindavan' }, forAll: true });
+  ok('…saving the same again writes nothing', changes() === w7);
+  A('saveInvoiceDetails', { region: RV, details: { invSeller: 'MY VRINDAVAN', invBank: 'x' } });
+  ok('my own details for one region', JSON.parse(me()).r[RV].invSeller === 'MY VRINDAVAN' && JSON.parse(A('state').state.settings['invr:' + RV]).invSeller === 'VRINDAVAN TRUST\nRaman Reti');
+  A('saveInvoiceDetails', { region: RV, details: null });
+  ok('use everyone’s again for that region', me() === '');
+  U(entry(/went back to everyone/));
+  ok('…and the Activity Log can undo it', JSON.parse(me()).r[RV].invSeller === 'MY VRINDAVAN');
+  A('saveInvoiceDetails', { region: RV, details: null });
+  w7 = changes(); A('saveMySignatures', { signers: ['Gita Govinda Dasi', 'G. G. Dasi', '', 'gita govinda dasi'], primary: 1 });
+  let sg = JSON.parse(me());
+  ok('several signatures, one primary, in my own row', changes() - w7 <= 4 && sg.sig.length === 2 && sg.sig[1] === 'G. G. Dasi' && sg.p === 1);
+  const rs = A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid', invFrom: 'all', invSig: 'G. G. Dasi' });
+  const rsRow = A('state').state.sales.find(x => x.id === rs.id);
+  ok('a sale keeps whose details and which signature it prints', rsRow.invFrom === 'all' && rsRow.invSig === 'G. G. Dasi');
+  const rs2 = A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid' });
+  const k2 = A('state').state.sales.find(x => x.id === rs2.id).vk;
+  ok('the check page names the region’s seller', ask({ action: 'verifyInvoice', id: rs2.id, k: k2 }).seller === 'VRINDAVAN TRUST' && ask({ action: 'verifyInvoice', id: rs.id, k: rsRow.vk }).seller === 'SRI GIRIRAJ TRUST');
+  // An older own row ({ invSeller, invBank, invSigner }) still reads.
+  db.exec("UPDATE rec SET data = json_set(data, '$.value', ?) WHERE tab = 'Settings' AND json_extract(data, '$.key') = 'inv:gita@gmail.com'", JSON.stringify({ invSeller: 'OLD', invBank: 'B', invSigner: 'Old Sig' }));
+  A('saveMySignatures', { signers: ['Old Sig', 'New Sig'], primary: 0 });
+  sg = JSON.parse(me());
+  ok('an older own row is carried over', sg.d.invSeller === 'OLD' && sg.sig.join() === 'Old Sig,New Sig');
 }
 
 ok('sign out ends the session', A('signOut').ok && A('state').signedOut);

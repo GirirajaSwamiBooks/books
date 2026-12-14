@@ -29,7 +29,9 @@ export var TABS = {
                   // who it is billed to, the discount (%) and any courier charge (₹, on top of the books).
                   ['inv','Invoice'],['invReg','Invoice region'],['invN','Invoice no.'],['vk','Check code'],
                   ['billAddr','Bill-to address'],['billGst','Bill-to GST'],['billContact','Bill-to contact person'],['billPhone','Bill-to phone'],['billEmail','Bill-to email'],
-                  ['disc','Discount %'],['ship','Courier (₹)']],
+                  ['disc','Discount %'],['ship','Courier (₹)'],
+                  // Whose invoice details it prints (a region id, or 'all' for the default) and the signature.
+                  ['invFrom','Invoice details from'],['invSig','Signed by']],
   'Expenses':    [['id','Expense ID'],['date','Date'],['place','Place ID'],['placeName','Place'],['cat','Category'],['desc','Description'],
                   ['amount','Amount (₹)'],['paidBy','Paid by'],['note','Note'],['by','Recorded by'],['when','Recorded'],['deleted','Deleted']],
   'Activity Log':[['id','Entry ID'],['when','When'],['by','By'],['what','What happened'],['key','Record'],['undo','How to undo'],
@@ -222,6 +224,36 @@ var ACTIONS = {
     logIt_(r.me.name, v ? 'Changed their own invoice details' : 'Went back to everyone\u2019s invoice details', 'settings', { t: 'settings', before: (function () { var o = {}; o[k] = was; return o; })() });
   },
 
+  /* Invoice details by region (Settings › Invoices › Region). For everyone: the default is the
+     invSeller/invBank rows, a region is one row 'invr:<region id>' (JSON, '' = use the default).
+     For me only: kept in my own row (see myInv_). details null = use everyone's again. */
+  saveInvoiceDetails: function (r) {
+    var reg = String(r.region || 'all');
+    if (reg !== 'all' && !find_('Regions', reg)) throw new Error('That region is gone.');
+    var d = r.details ? { invSeller: String(r.details.invSeller || '').trim().slice(0, 1000), invBank: String(r.details.invBank || '').trim().slice(0, 1000) } : null;
+    var before = {}, words = [], where = reg === 'all' ? 'all regions' : find_('Regions', reg).name;
+    var mk = myInvKey_(r.me), mine = myInv_(settings_raw_()[mk]), hadMine = reg === 'all' ? !!mine.d : !!mine.r[reg];
+    if (r.forAll && d) {
+      var vals = reg === 'all' ? d : { ['invr:' + reg]: d.invSeller || d.invBank ? JSON.stringify(d) : '' };
+      Object.keys(vals).forEach(function (k) { if (setRow_(k, vals[k], before)) words.push('everyone’s invoice details (' + where + ')'); });
+    }
+    if (r.forAll || !d) { if (reg === 'all') delete mine.d; else delete mine.r[reg]; }
+    else if (reg === 'all') mine.d = d; else mine.r[reg] = d;
+    if (setRow_(mk, myInvStr_(mine), before)) words.push(r.forAll || !d ? (hadMine ? 'went back to everyone’s invoice details (' + where + ')' : '') : 'their own invoice details (' + where + ')');
+    words = words.filter(function (w, i) { return w && words.indexOf(w) === i; });
+    if (!Object.keys(before).length) return { noBump: true };
+    logIt_(r.me.name, 'Changed ' + words.join(', and '), 'settings', { t: 'settings', before: before });
+  },
+  /* My signature names (Settings › Invoices › My signatures), one of them primary. In my own row. */
+  saveMySignatures: function (r) {
+    var mk = myInvKey_(r.me), mine = myInv_(settings_raw_()[mk]), seen = {};
+    mine.sig = (r.signers || []).map(function (x) { return clip_(x, 80); }).filter(function (x) { var k = x.toLowerCase(); if (!x || seen[k]) return false; return (seen[k] = true); }).slice(0, 10);
+    mine.p = Math.max(0, Math.min(mine.sig.length - 1, Number(r.primary) || 0));
+    var before = {};
+    if (!setRow_(mk, myInvStr_(mine), before)) return { noBump: true };
+    logIt_(r.me.name, 'Changed their invoice signatures', 'settings', { t: 'settings', before: before });
+  },
+
   /* --- books --- */
   saveBook: function (r) {
     var b = r.book || {}, title = clip_(b.title, 120);
@@ -367,7 +399,7 @@ var ACTIONS = {
       inv = nextInvoice_(place.id);
     }
     var bill = { billAddr: clip_(r.billAddr, 200), billGst: clip_(r.billGst, 20), billContact: clip_(r.billContact, 80), billPhone: clip_(r.billPhone, 30), billEmail: clip_(r.billEmail, 80),
-      disc: disc || '', ship: ship || '' };
+      disc: disc || '', ship: ship || '', invFrom: clip_(r.invFrom, 20), invSig: clip_(r.invSig, 80) };
     // An edit rewrites the sale's rows in place (bottom up so row numbers stay right).
     old.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
     var total = ship;
@@ -405,7 +437,7 @@ var ACTIONS = {
     var books = lines.filter(function (s) { return s.book !== 'DONATION'; });
     var total = num_(books.reduce(function (t, s) { return t + num_(s.amount); }, 0) + num_(first.ship));
     return { ok: true, inv: first.inv, when: first.when, buyer: first.buyer, copies: books.reduce(function (t, s) { return t + num_(s.qty); }, 0),
-      total: total, cancelled: first.deleted === 'yes', pending: first.status === 'pending', seller: String(settings_().invSeller || '').split('\n')[0].trim() };
+      total: total, cancelled: first.deleted === 'yes', pending: first.status === 'pending', seller: String(sharedInv_(first.invFrom || first.invReg).invSeller || '').split('\n')[0].trim() };
   },
   markPaid: function (r) {
     var lines = rows_('Sales').filter(function (s) { return s.id === r.id && s.deleted !== 'yes'; });
@@ -451,7 +483,7 @@ var BOOK_FIELDS = ['title', 'lang', 'price', 'active'];
 var PLACE_FIELDS = { Regions: ['name', 'closed'], Events: ['name', 'region', 'start', 'end', 'closed'] };
 var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy', 'note'];
 var PAID_FIELDS = ['status', 'pay', 'paidOn'];
-var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship'];
+var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship', 'invFrom', 'invSig'];
 var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS);
 var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense', invSeller: 'invoice seller details', invBank: 'invoice bank details', invSigner: 'invoice signature' };
 
@@ -477,7 +509,7 @@ var UNDO_ = {
   'settings': { kind: 'edit', run: function (u, by, e) {
     var have = rows_('Settings'), cur = settings_(), back = {};
     Object.keys(u.before).forEach(function (k) {
-      back[k] = cur[k];
+      back[k] = cur[k] === undefined ? '' : cur[k];
       var row = have.filter(function (x) { return x.key === k; })[0];
       if (row) { row.value = u.before[k]; put_('Settings', row); } else add_('Settings', { key: k, value: u.before[k] });
     });
@@ -838,6 +870,36 @@ function nextInvoice_(placeId) {
   return { inv: reg.name + ' ' + (n + 1), invReg: reg.id, invN: n + 1, vk: uuid_().replace(/-/g, '').slice(0, 12) };
 }
 function myInvKey_(me) { return 'inv:' + String(me.login || '').toLowerCase(); }
+/* One person's own invoice row: { d: default details, r: { regionId: details }, sig: [names], p: primary }.
+   Older rows were { invSeller, invBank, invSigner } (their own default details and one signature). */
+function myInv_(raw) {
+  var o = null; try { o = JSON.parse(raw || 'null'); } catch (x) {}
+  o = o && typeof o === 'object' ? o : {};
+  if (o.invSeller !== undefined || o.invBank !== undefined || o.invSigner !== undefined)
+    o = { d: { invSeller: o.invSeller || '', invBank: o.invBank || '' }, sig: o.invSigner ? [o.invSigner] : [] };
+  return { d: o.d, r: o.r || {}, sig: o.sig || [], p: Number(o.p) || 0 };
+}
+function myInvStr_(o) {
+  var out = {};
+  if (o.d) out.d = o.d;
+  if (Object.keys(o.r).length) out.r = o.r;
+  if (o.sig.length) { out.sig = o.sig; if (o.p) out.p = o.p; }
+  return Object.keys(out).length ? JSON.stringify(out) : '';
+}
+// Everyone's invoice details for a region (its own, else the default).
+function sharedInv_(reg) {
+  var st = settings_(), x = null;
+  if (reg && reg !== 'all') { try { x = JSON.parse(st['invr:' + reg] || 'null'); } catch (e) {} }
+  return x && (x.invSeller || x.invBank) ? x : { invSeller: st.invSeller, invBank: st.invBank };
+}
+// Writes one Settings row only if it changes; notes what it was in before. True if written.
+function setRow_(k, v, before) {
+  var row = rows_('Settings').filter(function (x) { return x.key === k; })[0], was = row ? String(row.value) : (settings_()[k] || '');
+  if (was === v) return false;
+  before[k] = was;
+  if (row) { row.value = v; put_('Settings', row); } else add_('Settings', { key: k, value: v });
+  return true;
+}
 function bookMap_() { var m = {}; rows_('Books').forEach(function (b) { if (b.deleted !== 'yes') m[b.id] = b; }); return m; }
 
 /* ---------------- people and sessions ---------------- */

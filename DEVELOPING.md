@@ -64,5 +64,7 @@ npm test                  # rules, spreadsheet copy, and every screen on phone a
   the PDF on the device (`invoiceHtml` / `invoicePdf` in `public/index.html`, using
   `public/vendor/html2pdf.bundle.min.js`, `qrcode.js` and the `great-vibes.woff2` signature font,
   loaded only when an invoice is made). Seller and bank details are Settings `invSeller` /
-  `invBank`. The QR code opens `/verify?i=<sale>&k=<vk>` on the server (`server/verify.js`),
+  `invBank` (the default) or `invr:<region id>` (JSON, one row per region, for everyone); a
+  person's own details and signature names live in their row `inv:<login>` (`myInv_`). A sale
+  keeps `invFrom` (region id or `all`) and `invSig` (signature) on its first row. The QR code opens `/verify?i=<sale>&k=<vk>` on the server (`server/verify.js`),
   which reads the sale and writes nothing.
