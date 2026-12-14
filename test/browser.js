@@ -167,6 +167,8 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.screenshot({ path: path.join(OUT, 'p-add-to-home.png') });
     await pg.tap('#pwa [data-pwa=add]'); await wait(200);
     ok('Add opens the phone\u2019s own install window', await pg.evaluate(() => window.__installed === true && document.querySelector('#pwa').hidden));
+    ok('…once added, it never asks again', await pg.evaluate(() => Number(localStorage.getItem('pwaNotNow')) > Date.now() + 1e13));
+    await pg.evaluate(() => localStorage.removeItem('pwaNotNow'));
     await pg.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => {}; e.userChoice = Promise.resolve({ outcome: 'dismissed' }); window.dispatchEvent(e); }); await wait(200);
     await pg.tap('#pwa [data-pwa=no]'); await wait(100);
     await pg.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => {}; e.userChoice = Promise.resolve({}); window.dispatchEvent(e); }); await wait(200);
@@ -176,7 +178,8 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('iPhone: the pop-up gives the steps with the share icon', await pg.evaluate(() => { const t = document.querySelector('#pwa .pwa-tx'); return !document.querySelector('#pwa').hidden && /^To add the app to your home screen:Tap the share icon  next to the URL, then click \u201cAdd to Home Screen\u201d$/.test(t.textContent) && !!t.querySelector('svg.pwa-share'); }));
     ok('390px: the iPhone pop-up fits', await fits(pg));
     await pg.screenshot({ path: path.join(OUT, 'p-add-to-home-iphone.png') });
-    await pg.tap('#pwa [data-pwa=no]'); await wait(100);
+    await pg.tap('#pwa [data-pwa=done]'); await wait(100);
+    ok('iPhone: I\u2019ve added it hides the pop-up for good', await pg.evaluate(() => { localStorage.getItem('pwaNotNow'); pwaOffer(); return document.querySelector('#pwa').hidden && Number(localStorage.getItem('pwaNotNow')) > Date.now() + 1e13; }));
     ok('phone header shows both pictures', await pg.evaluate(() => [...document.querySelectorAll('#hdr .pic')].every(i => getComputedStyle(i).visibility === 'visible' && i.getBoundingClientRect().width > 40)));
     // Activity Log on a phone: days, lines of a stock change, deleting one line
     await pg.evaluate(() => location.hash = '#/log'); await wait(600);
