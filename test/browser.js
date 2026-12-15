@@ -336,9 +336,12 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.fill('#logQ', ''); await wait(100);
     // deleting a book where it lives
     await pg.evaluate(() => location.hash = '#/books'); await wait(200);
-    ok('Books page: total stock and stock by region, adding up', await pg.evaluate(() => { const rs = [...document.querySelectorAll('.row')].filter(r => r.querySelector('.byreg'));
-      return rs.length > 0 && rs.every(r => { const t = +(/(-?\d+) in stock in total/.exec(r.innerText) || [])[1]; const sum = [...r.querySelector('.byreg').innerText.matchAll(/: (-?\d+)/g)].reduce((a, m) => a + +m[1], 0); return t === sum && S.regions.some(g => r.querySelector('.byreg').innerText.includes(g.name)); }); }));
+    ok('Books page: stock and sold for each place, adding up to the totals', await pg.evaluate(() => { const rs = [...document.querySelectorAll('.row.bk')].filter(r => r.querySelector('.bkt'));
+      const n = t => Number(t.textContent); return rs.length > 0 && rs.every(r => { const st = r.querySelectorAll('.stat b'), rg = [...r.querySelectorAll('.bkt tr.rg')];
+        return rg.reduce((a, t) => a + n(t.cells[1]), 0) === n(st[0]) && rg.reduce((a, t) => a + n(t.cells[2]), 0) === n(st[1]); }) && rs.some(r => r.querySelector('tr.ev') && Number(r.querySelector('.stat.sold b').textContent) > 0); }));
+    ok('390px/1280px: the Books page fits', await fits(pg));
     await shot(pg, 'p-books-byregion');
+    { const vs = pg.viewportSize(); await pg.setViewportSize({ width: 390, height: 844 }); await wait(150); ok('390px: the Books page fits', await fits(pg)); await pg.screenshot({ path: path.join(OUT, 'books-phone.png') }); await pg.setViewportSize(vs); await wait(150); }
     await pg.click('.row:has-text("Coming Back") [data-act=editBook]'); await wait(200);
     await pg.click('.modal [data-act=deleteBook]'); await wait(200);
     await pg.click('.modal:has-text("Delete Coming Back") .ok'); await wait(800);
@@ -512,7 +515,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       const big = await rp.screenshot({ type: 'jpeg', quality: 92 }); await bctx.close();
       await pg.evaluate(() => { location.hash = '#/expenses'; expenseModal(''); }); await wait(300);
       await pg.fill('.modal [name=amount]', '532.18'); await pg.fill('.modal [name=desc]', 'Courier to Pune');
-      await pg.setInputFiles('.modal .phadd input', { name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: big }); await pg.waitForSelector('.modal .ph img[src^="data:"]', { timeout: 10000 });
+      await pg.setInputFiles('.modal .phadd input', { name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: big }); await pg.waitForSelector('.modal .phot img[src^="data:"]', { timeout: 10000 });
       const sz = await pg.evaluate(() => { const d = document.querySelector('.modal')._photos || document.querySelector('.modal .mform')._photos; return d && d[0].data.length; });
       ok('a 3000 × 4000 photo is shrunk on the device (' + Math.round((sz || 0) * 0.75 / 1024) + ' KB)', sz && sz < 1400000);
       ok('1280px: the expense form with a photo fits', await fits(pg));
@@ -527,10 +530,12 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       await pg.screenshot({ path: path.join(OUT, 'c-photo-viewer.png') });
       await pg.click('.modal .cancel'); await wait(200);
       await pg.evaluate(() => { const x = S.expenses.find(e => e.desc === 'Courier to Pune'); expenseModal('', x.id); }); await wait(500);
-      ok('Edit shows the photo, with ✕ to take it off', await pg.evaluate(() => document.querySelectorAll('.modal .ph img').length === 1 && !!document.querySelector('.modal .ph-x')));
+      ok('Edit shows the photo, with ✕ to take it off', await pg.evaluate(() => document.querySelectorAll('.modal .phot img').length === 1 && !!document.querySelector('.modal .ph-x')));
       await pg.click('.modal .cancel'); await wait(200);
     }
     // ---- the practice space ----
+    await pg.evaluate(() => location.hash = '#/'); await wait(300);
+    ok('panel headings keep their full width (no squashed titles)', await pg.evaluate(() => [...document.querySelectorAll('.panel > .ph h2')].every(h => h.getBoundingClientRect().width > 140)));
     ok('the menu has Advanced › Practice Space, opening in a new tab', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'), h = a.previousElementSibling;
       return h.textContent === 'Advanced' && a.offsetParent && /\/practice\/(#|$)/.test(a.getAttribute('href')) && a.target === '_blank'; }));
     ok('the live app has no practice banner or practice colour', await pg.evaluate(() => document.querySelector('#practiceBar').hidden && !document.documentElement.classList.contains('practice')));

@@ -147,6 +147,20 @@ main{padding:16px 18px 60px;max-width:1500px}
 .row{border:1px solid var(--line2);background:#fffaf2;border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .row .main{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .row .amt{font-weight:700;white-space:nowrap}
+.bk-stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.stat{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12.5px;background:#e7f2e6;color:#2f6b3a}
+.stat b{font-size:14px}
+.stat.sold{background:#f6ead0;color:#86561a}
+.bkt{flex:1 1 100%;width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums;margin-top:2px}
+.bkt th{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);text-align:left;padding:4px 8px;border-bottom:1px solid var(--line2)}
+.bkt td{padding:5px 8px;border-bottom:1px solid #f1e7d6}
+.bkt tr:last-child td{border-bottom:0}
+.bkt th + th, .bkt td + td{text-align:right;width:84px}
+.bkt tr.rg td{font-weight:600}
+.bkt tr.ev td{color:var(--muted);font-size:12.5px}
+.bkt tr.ev td:first-child{padding-left:22px;position:relative}
+.bkt tr.ev td:first-child::before{content:'';position:absolute;left:10px;top:50%;width:7px;border-top:1px solid #d9c49c}
+.bkt-none{flex:1 1 100%;color:var(--muted);font-size:12.5px}
 .row .sm:not(.btn){font-size:12.5px;color:var(--muted)}
 /* Sales and expenses: amounts in one straight column on the right, buttons just before them
    (on phones, the buttons go on a line of their own underneath). */
@@ -339,9 +353,9 @@ details.invd{margin-top:10px;border:1px solid var(--line);border-radius:10px;pad
 .invinto small{color:var(--muted)}
 .xadd{border:1px solid #ecdcbc;border-radius:10px;padding:8px 10px;margin:6px 0 10px;background:#fffaf0}
 .phs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.ph{position:relative;width:64px;height:64px;border-radius:8px;overflow:hidden;border:1px solid #e2d3b5;background:#f5efe3;flex:none}
-.ph img{width:100%;height:100%;object-fit:cover;display:block}
-.ph .ph-x{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;line-height:22px;padding:0;cursor:pointer}
+.phot{position:relative;width:64px;height:64px;border-radius:8px;overflow:hidden;border:1px solid #e2d3b5;background:#f5efe3;flex:none}
+.phot img{width:100%;height:100%;object-fit:cover;display:block}
+.phot .ph-x{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;line-height:22px;padding:0;cursor:pointer}
 .phadd{position:relative;overflow:hidden}
 .phadd input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .phview img{display:block;max-width:100%;height:auto;margin:0 auto 10px;border-radius:6px;border:1px solid #e2d3b5}
@@ -804,18 +818,35 @@ function movesList(pid){
 
 /* ---------- Books ---------- */
 function pgBooks(){
-  const st = {}, sold = soldAt(null);
-  const byReg = {};   // book -> region -> copies (a region's events count in their region)
-  Object.keys(D.stock).forEach(pid => { const m = D.stock[pid], pl = D.places[pid], rid = pl ? pl.region : '';
-    Object.keys(m).forEach(b => { st[b] = (st[b] || 0) + m[b]; if (m[b]) { const r = byReg[b] = byReg[b] || {}; r[rid] = (r[rid] || 0) + m[b]; } }); });
-  const regLine = b => { const r = byReg[b] || {}; const ks = Object.keys(r).filter(k => r[k]).sort((x, y) => placeName(x).localeCompare(placeName(y)));
-    return ks.length ? '<div class="sm byreg">' + ks.map(k => esc(placeName(k)) + ': ' + r[k]).join(' · ') + '</div>' : ''; };
+  const st = {}, sold = {};   // per book, per place: in stock now, and copies sold there
+  const put = (o, b, p, n) => { const m = o[b] = o[b] || {}; m[p] = (m[p] || 0) + n; };
+  Object.keys(D.stock).forEach(pid => Object.keys(D.stock[pid]).forEach(b => put(st, b, pid, D.stock[pid][b])));
+  S.sales.forEach(x => { if (x.book !== 'DONATION') put(sold, x.book, x.place, x.qty); });
+  const sum = (o, ids) => ids.reduce((t, id) => t + ((o || {})[id] || 0), 0);
+  // Each region (its own stock and its events together), then its events, for the places this book has been.
+  const where = b => {
+    let h = '';
+    regionsSorted().forEach(r => {
+      const ids = [r.id].concat(eventsOf(r.id).map(e => e.id)), a = sum(st[b], ids), c = sum(sold[b], ids);
+      if (!a && !c) return;
+      h += '<tr class="rg"><td>' + esc(r.name) + '</td><td>' + a + '</td><td>' + c + '</td></tr>';
+      const evs = eventsOf(r.id).filter(e => (st[b] || {})[e.id] || (sold[b] || {})[e.id]);
+      if (evs.length) {
+        if ((st[b] || {})[r.id] || (sold[b] || {})[r.id]) h += '<tr class="ev"><td>Region stock</td><td>' + ((st[b] || {})[r.id] || 0) + '</td><td>' + ((sold[b] || {})[r.id] || 0) + '</td></tr>';
+        evs.forEach(e => { h += '<tr class="ev"><td>' + esc(e.name) + '</td><td>' + ((st[b] || {})[e.id] || 0) + '</td><td>' + ((sold[b] || {})[e.id] || 0) + '</td></tr>'; });
+      }
+    });
+    return h ? '<table class="bkt"><thead><tr><th>Where</th><th>In stock</th><th>Sold</th></tr></thead><tbody>' + h + '</tbody></table>' : '<div class="sm bkt-none">Not in stock anywhere yet.</div>';
+  };
+  const tot = (o, b) => Object.values(o[b] || {}).reduce((t, n) => t + n, 0);
   const act = booksSorted(S.books.filter(b => b.active !== 'no')), gone = booksSorted(S.books.filter(b => b.active === 'no'));
   let body = '';
   if (!act.length) body = '<div class="empty">No books yet. Press ＋ Add a Book.</div>';
   body += '<div class="rows">';
   act.forEach(b => {
-    body += '<div class="row"><div class="main"><b>' + esc(b.title) + '</b><div class="sm">' + (b.lang ? '<span class="tag lang">' + esc(b.lang) + '</span> ' : '') + (st[b.id] || 0) + ' in stock in total · ' + (sold[b.id] || 0) + ' sold</div>' + regLine(b.id) + '</div><div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button></div>';
+    body += '<div class="row bk"><div class="main"><b>' + esc(b.title) + '</b>' + (b.lang ? ' <span class="tag lang">' + esc(b.lang) + '</span>' : '') +
+      '<div class="bk-stats"><span class="stat"><b>' + tot(st, b.id) + '</b> in stock</span><span class="stat sold"><b>' + tot(sold, b.id) + '</b> sold</span></div></div>' +
+      '<div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button>' + where(b.id) + '</div>';
   });
   body += '</div>';
   if (gone.length) body += '<div class="grp">Hidden books</div><div class="rows">' + gone.map(b => '<div class="row" style="opacity:.7"><div class="main">' + bookFull(b) + '</div><div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button></div>').join('') + '</div>';
@@ -1816,8 +1847,8 @@ function photoWire(form){
   const box = form && form.querySelector('.phs'); if (!box) return;
   const add = $('.phadd', box), items = [];   // { id } kept, or { data } new
   const draw = () => {
-    box.querySelectorAll('.ph').forEach(e => e.remove());
-    items.forEach((it, i) => { const d = document.createElement('div'); d.className = 'ph'; d.innerHTML = '<img alt="Photo ' + (i + 1) + '"><button type="button" class="ph-x" data-phx="' + i + '" aria-label="Take this photo off">✕</button>';
+    box.querySelectorAll('.phot').forEach(e => e.remove());
+    items.forEach((it, i) => { const d = document.createElement('div'); d.className = 'phot'; d.innerHTML = '<img alt="Photo ' + (i + 1) + '"><button type="button" class="ph-x" data-phx="' + i + '" aria-label="Take this photo off">✕</button>';
       const im = $('img', d); if (it.data) im.src = it.data; else photoGet(it.id).then(u => im.src = u).catch(() => im.alt = 'Not found');
       box.insertBefore(d, add); });
     add.hidden = items.length >= PHOTO_MAX;
