@@ -500,6 +500,36 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('Expenses: it shows "From a sale", with no Delete', await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'), x = S.expenses.find(e => e.sale === s.id), r = document.querySelector('.row:has([data-id="' + x.id + '"])'); return /From a sale/.test(r.textContent) && !r.querySelector('[data-act=deleteExpense]'); }));
     await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'); return call('deleteSale', { id: s.id }); }); await wait(300);
     ok('deleting that sale takes its expense away', await pg.evaluate(() => !S.expenses.some(e => e.sale && !D.saleById[e.sale])));
+    // Expense photos: a phone-sized photo of a receipt, shrunk on the device, still readable
+    {
+      const bctx = await pg.context().browser().newContext({ viewport: { width: 1500, height: 2000 }, deviceScaleFactor: 2 });
+      const rp = await bctx.newPage();
+      await rp.setContent('<body style="margin:0;background:#d8d2c4;font-family:monospace"><div style="margin:80px auto;width:1100px;background:#fff;padding:60px;font-size:30px;line-height:1.5;color:#222">' +
+        '<div style="text-align:center;font-size:44px;font-weight:bold">DTDC COURIER</div><div style="text-align:center">Shop 4, Mathura Road, Vrindavan 281121 · GSTIN 09ABCDE1234F1Z5</div><hr>' +
+        'Receipt no. 77812 &nbsp; Date 15.12.2026<br>Consignee: Madhava, Pune 411048<br>Weight 6.5 kg · 2 parcels<hr>' +
+        '<table style="width:100%;font-size:30px"><tr><td>Freight</td><td style="text-align:right">410.00</td></tr><tr><td>Fuel surcharge</td><td style="text-align:right">41.00</td></tr><tr><td>GST 18%</td><td style="text-align:right">81.18</td></tr><tr><td><b>TOTAL</b></td><td style="text-align:right"><b>532.18</b></td></tr></table><hr>' +
+        '<div style="font-size:20px">Small print: goods carried at owner\u2019s risk. Claims within 7 days of delivery only. Thank you.</div></div></body>');
+      const big = await rp.screenshot({ type: 'jpeg', quality: 92 }); await bctx.close();
+      await pg.evaluate(() => { location.hash = '#/expenses'; expenseModal(''); }); await wait(300);
+      await pg.fill('.modal [name=amount]', '532.18'); await pg.fill('.modal [name=desc]', 'Courier to Pune');
+      await pg.setInputFiles('.modal .phadd input', { name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: big }); await pg.waitForSelector('.modal .ph img[src^="data:"]', { timeout: 10000 });
+      const sz = await pg.evaluate(() => { const d = document.querySelector('.modal')._photos || document.querySelector('.modal .mform')._photos; return d && d[0].data.length; });
+      ok('a 3000 × 4000 photo is shrunk on the device (' + Math.round((sz || 0) * 0.75 / 1024) + ' KB)', sz && sz < 1400000);
+      ok('1280px: the expense form with a photo fits', await fits(pg));
+      await pg.click('.modal .ok'); await wait(900);
+      ok('…saved with the expense', await pg.evaluate(() => { const x = S.expenses.find(e => e.desc === 'Courier to Pune'); return x && x.photos.split(',').length === 1; }));
+      await pg.evaluate(() => Object.assign(XF, { place: '*', cat: '', from: '', to: '', q: '' }) && render()); await wait(200);
+      await pg.click('.row:has-text("Courier to Pune") [data-act=viewPhotos]'); await pg.waitForSelector('.modal .phview img[src^="data:"]', { timeout: 10000 }); await wait(300);
+      ok('📷 shows the photo', await pg.evaluate(() => { const i = document.querySelector('.modal .phview img'); return i.naturalWidth === 1200 && i.naturalHeight === 1600; }), await pg.evaluate(() => { const i = document.querySelector('.modal .phview img'); return i.naturalWidth + 'x' + i.naturalHeight; }));
+      await pg.evaluate(() => { const i = document.querySelector('.modal .phview img'); const w = document.createElement('div'); w.id = 'phFull'; w.style.cssText = 'position:absolute;left:0;top:0;z-index:999'; w.innerHTML = '<img src="' + i.src + '">'; document.body.appendChild(w); });
+      await (await pg.$('#phFull img')).screenshot({ path: path.join(OUT, 'photo-as-stored.png') });
+      await pg.evaluate(() => document.querySelector('#phFull').remove());
+      await pg.screenshot({ path: path.join(OUT, 'c-photo-viewer.png') });
+      await pg.click('.modal .cancel'); await wait(200);
+      await pg.evaluate(() => { const x = S.expenses.find(e => e.desc === 'Courier to Pune'); expenseModal('', x.id); }); await wait(500);
+      ok('Edit shows the photo, with ✕ to take it off', await pg.evaluate(() => document.querySelectorAll('.modal .ph img').length === 1 && !!document.querySelector('.modal .ph-x')));
+      await pg.click('.modal .cancel'); await wait(200);
+    }
     // ---- the practice space ----
     ok('the menu has Advanced › Practice Space, opening in a new tab', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'), h = a.previousElementSibling;
       return h.textContent === 'Advanced' && a.offsetParent && /\/practice\/(#|$)/.test(a.getAttribute('href')) && a.target === '_blank'; }));

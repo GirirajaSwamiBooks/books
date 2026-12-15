@@ -21,5 +21,7 @@ export async function askPractice(body, call) {
     r = r.needCopy ? await call('practice', '/api', body)
       : await call('practice', '/api', { action: 'state', token: body.token, practice: true, asLogin: body.asLogin });
   }
+  // A photo from before practice was last copied lives only in the live records.
+  if (body.action === 'photo' && r && r.ok && !r.data) r.data = (await call('main', '/photo', { id: body.id })).data || null;
   return r;
 }

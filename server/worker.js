@@ -24,6 +24,7 @@ export class Records extends DurableObject {
     if (path === '/dump') return Response.json(this.db.dump());
     if (path === '/load') return Response.json(practiceLoad(this.db, await request.json()));
     if (path === '/who') return Response.json(whoIs(this.db, (await request.json()).token));
+    if (path === '/photo') return Response.json({ data: this.db.photoGet(String((await request.json()).id || '')) });   // practice reading a live photo
     return Response.json(answer(this.db, await request.text()));
   }
 }

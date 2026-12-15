@@ -48,6 +48,7 @@ export function db() {
     if (path === '/dump') return JSON.parse(JSON.stringify(st.dump()));
     if (path === '/load') return practiceLoad(st, payload);
     if (path === '/who') return whoIs(st, payload.token);
+    if (path === '/photo') return { data: st.photoGet(String(payload.id || '')) };
     return JSON.parse(JSON.stringify(answer(st, JSON.stringify(payload))));
   };
   const frontPractice = async (body, verified) => {

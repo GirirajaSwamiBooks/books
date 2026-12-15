@@ -42,7 +42,7 @@ export var TABS = {
                   ['shipDesc','Expense description'],['shipBy','Expense paid by'],['shipX','Expense ID']],
   'Expenses':    [['id','Expense ID'],['date','Date'],['place','Place ID'],['placeName','Place'],['cat','Category'],['desc','Description'],
                   ['amount','Amount (₹)'],['paidBy','Paid by'],['note','Note'],['by','Recorded by'],['when','Recorded'],['deleted','Deleted'],
-                  ['sale','Sale ID']],   // an expense added from a sale: changed only from that sale
+                  ['sale','Sale ID'],['photos','Photos']],   // photos: ids in the photo table, comma separated   // an expense added from a sale: changed only from that sale
   'Activity Log':[['id','Entry ID'],['when','When'],['by','By'],['what','What happened'],['key','Record'],['undo','How to undo'],
                   ['undone','Undone'],['undoneBy','Undone by'],['undoneAt','Undone at']],
   'Settings':    [['key','Setting'],['value','Value']]
@@ -84,7 +84,7 @@ function handle_(req) {
     // Read only: can look at everything, change nothing.
     if (readOnly_(me) && !READ_OK[a]) return { ok: false, readOnly: true, error: 'You have read-only access, so you can look at everything but not change anything.' };
   }
-  if (a === 'state' || a === 'hello' || a === 'log' || a === 'ver' || a === 'sheetExport' || a === 'verifyInvoice') return ACTIONS[a](req);
+  if (a === 'state' || a === 'hello' || a === 'log' || a === 'ver' || a === 'sheetExport' || a === 'verifyInvoice' || a === 'photo') return ACTIONS[a](req);
   ensure_();
   var res = ACTIONS[a](req) || {};
   if (res.ok === undefined) res.ok = true;
@@ -94,7 +94,7 @@ function handle_(req) {
 }
 
 // What someone with read-only access may still ask for (nothing here writes a record).
-var READ_OK = { hello: 1, ver: 1, signIn: 1, signOut: 1, state: 1, log: 1, sheetExport: 1, sheetInfo: 1, verifyInvoice: 1 };
+var READ_OK = { hello: 1, ver: 1, signIn: 1, signOut: 1, state: 1, log: 1, sheetExport: 1, sheetInfo: 1, verifyInvoice: 1, photo: 1 };
 function readOnly_(p) { return !!p && p.access === 'readonly'; }
 var ACTIONS = {
   hello: function (r) {
@@ -500,7 +500,7 @@ var ACTIONS = {
     var px = r.shipExp || {};
     var fx = Object.assign({ id: id, place: place.id }, bill);
     saleExp_(fx, shipBy === 'me' || shipBy === 'mine' ? { amount: xAmt, date: cleanDate_(px.date) || when.slice(0, 10), cat: clip_(px.cat, 40) || 'Other',
-      paidBy: clip_(px.paidBy, 80), note: clip_(px.note, 300) } : null, r.me.name);
+      paidBy: clip_(px.paidBy, 80), note: clip_(px.note, 300), photos: px.photos, newPhotos: px.newPhotos } : null, r.me.name);
     bill.shipX = fx.shipX || '';
     // An edit rewrites the sale's rows in place (bottom up so row numbers stay right).
     old.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
@@ -574,12 +574,15 @@ var ACTIONS = {
     var rec = row || { id: nextId_('Expenses', 'X'), by: r.me.name, when: now_(), deleted: '' };
     rec.date = date; rec.place = place ? place.id : ''; rec.placeName = place ? place.name : 'General';
     rec.cat = clip_(x.cat, 40) || 'Other'; rec.desc = desc; rec.amount = amount; rec.paidBy = clip_(x.paidBy, 80); rec.note = clip_(x.note, 300);
+    rec.photos = photos_(row, x.photos, x.newPhotos);
     if (row) put_('Expenses', rec); else add_('Expenses', rec);
     logIt_(r.me.name, (row ? 'Edited an expense: ' : 'Added an expense: ') + desc + ', ₹' + amount + ' (' + rec.placeName + ')',
       rec.id, row ? { t: 'exp-edit', id: rec.id, before: before } : { t: 'exp-add', id: rec.id });
     return { id: rec.id };
   },
-  deleteExpense: function (r) { deleteExpense_(String(r.id || ''), r.me.name); }
+  deleteExpense: function (r) { deleteExpense_(String(r.id || ''), r.me.name); },
+  /* One expense photo (the app asks only when it is shown). Writes nothing. */
+  photo: function (r) { return { ok: true, data: DB.photoGet(String(r.id || '')) }; }
 };
 
 /* ---------------- deleting, and undoing from the Activity Log ----------------
@@ -590,7 +593,7 @@ var ACTIONS = {
 
 var BOOK_FIELDS = ['title', 'lang', 'price', 'active'];
 var PLACE_FIELDS = { Regions: ['name', 'closed'], Events: ['name', 'region', 'start', 'end', 'closed'] };
-var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy', 'note'];
+var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy', 'note', 'photos'];
 var PAID_FIELDS = ['status', 'pay', 'paidOn'];
 var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship', 'invFrom', 'invSig', 'invSnap', 'invHist', 'shipDesc', 'shipBy', 'shipX'];
 var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS);
@@ -870,11 +873,27 @@ function saleExp_(f, d, by) {
   var place = placeRow_(f.place);
   var rec = row || { id: nextId_('Expenses', 'X'), by: by, when: now_(), amount: 0, date: '', cat: 'Other', paidBy: '', note: '' };
   var was = row ? JSON.stringify(pick_(row, EXP_FIELDS.concat(['deleted', 'sale']))) : '';
-  if (d) { rec.amount = d.amount; rec.date = d.date; rec.cat = d.cat; rec.paidBy = d.paidBy; rec.note = d.note; }
+  if (d) { rec.amount = d.amount; rec.date = d.date; rec.cat = d.cat; rec.paidBy = d.paidBy; rec.note = d.note; rec.photos = photos_(row, d.photos, d.newPhotos); }
   if (f.shipBy === 'me' && num_(f.ship)) rec.amount = -num_(f.ship);
   rec.desc = f.shipDesc || rec.desc || 'Expense'; rec.place = f.place; rec.placeName = place ? place.name : ''; rec.sale = f.id; rec.deleted = '';
   if (!row) { add_('Expenses', rec); f.shipX = rec.id; }
   else if (JSON.stringify(pick_(rec, EXP_FIELDS.concat(['deleted', 'sale']))) !== was) put_('Expenses', rec);
+}
+/* An expense's photos: the ones it had that are kept, then the new ones (each shrunk on the phone,
+   one row each in the photo table). A photo taken off stays stored, so undo can bring it back. */
+var MAX_PHOTOS_ = 6, MAX_PHOTO_CHARS_ = 1500000;
+function photos_(row, keep, fresh) {
+  var had = String(row && row.photos || '').split(',').filter(String);
+  var ids = (Array.isArray(keep) ? keep : []).map(String).filter(function (id) { return had.indexOf(id) >= 0; });
+  fresh = Array.isArray(fresh) ? fresh : [];
+  if (ids.length + fresh.length > MAX_PHOTOS_) throw new Error('An expense can have up to ' + MAX_PHOTOS_ + ' photos.');
+  fresh.forEach(function (d) {
+    d = String(d || '');
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(d)) throw new Error('That photo could not be read. Please try another.');
+    if (d.length > MAX_PHOTO_CHARS_) throw new Error('That photo is too large. Please try again.');
+  });
+  fresh.forEach(function (d) { var id = 'F' + uuid_().replace(/-/g, '').slice(0, 16); DB.photoAdd(id, String(d)); ids.push(id); });
+  return ids.join(',');
 }
 // An expense that belongs to a sale is changed only from that sale.
 function fromSale_(row) {
@@ -906,7 +925,7 @@ function state_(me) {
     events: strip(rows_('Events'), ['id', 'region', 'name', 'start', 'end', 'closed']),
     moves: strip(rows_('Stock Moves').filter(live), ['id', 'when', 'book', 'from', 'to', 'qty', 'kind', 'note', 'by']),
     sales: strip(rows_('Sales').filter(live), ['id', 'when', 'place', 'book', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS)),
-    expenses: strip(rows_('Expenses').filter(live), ['id', 'date', 'place', 'cat', 'desc', 'amount', 'paidBy', 'note', 'by', 'when', 'sale'])
+    expenses: strip(rows_('Expenses').filter(live), ['id', 'date', 'place', 'cat', 'desc', 'amount', 'paidBy', 'note', 'by', 'when', 'sale', 'photos'])
   };
 }
 

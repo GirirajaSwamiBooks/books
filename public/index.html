@@ -338,6 +338,13 @@ details.invd{margin-top:10px;border:1px solid var(--line);border-radius:10px;pad
 .invinto input{margin-top:3px}
 .invinto small{color:var(--muted)}
 .xadd{border:1px solid #ecdcbc;border-radius:10px;padding:8px 10px;margin:6px 0 10px;background:#fffaf0}
+.phs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ph{position:relative;width:64px;height:64px;border-radius:8px;overflow:hidden;border:1px solid #e2d3b5;background:#f5efe3;flex:none}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph .ph-x{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;line-height:22px;padding:0;cursor:pointer}
+.phadd{position:relative;overflow:hidden}
+.phadd input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.phview img{display:block;max-width:100%;height:auto;margin:0 auto 10px;border-radius:6px;border:1px solid #e2d3b5}
 .xopt{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
 .xopt input{margin-top:3px;flex:none}
 .xopt small{color:var(--muted)}
@@ -518,7 +525,7 @@ async function call(action, data, quiet){
 }
 // Read only (People › Access): sees everything, changes nothing. The server refuses changes too.
 const RO = () => !!(S && S.me && S.me.access === 'readonly');
-const RO_OK = { showMore: 1, logTog: 1, logMore: 1, reloadLog: 1, invoice: 1, invDownload: 1, invVer: 1, custStatement: 1, stmtDownload: 1, expCsv: 1, salesCsv: 1, expPlace: 1 };
+const RO_OK = { viewPhotos: 1, showMore: 1, logTog: 1, logMore: 1, reloadLog: 1, invoice: 1, invDownload: 1, invVer: 1, custStatement: 1, stmtDownload: 1, expCsv: 1, salesCsv: 1, expPlace: 1 };
 function roBar(){
   document.documentElement.classList.toggle('ro', RO());
   let bar = $('#roBar');
@@ -775,7 +782,7 @@ function saleRow(s, ids, pendOnly){
 function expenseRows(xs, showPlace){
   if (!xs.length) return '<div class="empty">No expenses yet.</div>';
   return '<div class="rows">' + xs.map(x => '<div class="row sr"><div class="main"><b>' + esc(x.desc) + '</b><div class="sm">' + fmtDate(x.date) + ' · ' + esc(x.cat) + (showPlace ? ' · ' + esc(placeName(x.place)) : '') + (x.paidBy ? ' · paid by ' + esc(x.paidBy) : '') + (x.note ? ' · ' + esc(x.note) : '') + (x.sale && D.saleById[x.sale] ? ' <span class="tag">From a sale</span>' : '') + '</div></div>' +
-    '<div class="amt" style="color:var(--red)">' + rs(x.amount) + '</div><div class="btns"><button class="btn sm" data-act="editExpense" data-id="' + x.id + '">Edit</button>' + (x.sale && D.saleById[x.sale] ? '' : '<button class="btn red sm" data-act="deleteExpense" data-id="' + x.id + '">Delete</button>') + '</div></div>').join('') + '</div>';
+    '<div class="amt" style="color:var(--red)">' + rs(x.amount) + '</div><div class="btns">' + (x.photos ? '<button class="btn sm" data-act="viewPhotos" data-id="' + x.id + '" title="Photos">📷 ' + x.photos.split(',').length + '</button>' : '') + '<button class="btn sm" data-act="editExpense" data-id="' + x.id + '">Edit</button>' + (x.sale && D.saleById[x.sale] ? '' : '<button class="btn red sm" data-act="deleteExpense" data-id="' + x.id + '">Delete</button>') + '</div></div>').join('') + '</div>';
 }
 function moveGroups(pid){
   const g = {}, out = [];
@@ -1317,6 +1324,7 @@ function saleModal(placeId, opts){
       const status = (form.querySelector('[name=status]:checked') || {}).value;
       const pay = (form.querySelector('[name=pay]:checked') || {}).value;
       const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billPhone: val(form, 'billPhone'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), invFrom: val(form, 'invFrom'), invSig: val(form, 'invSig'), invInto: form.elements.invInto && form.elements.invInto.checked && !form.elements.invInto.disabled ? val(form, 'invFrom') : '' };
+      if (form._shrinking) throw new Error('A photo is still being prepared. Please wait a moment.');
       Object.assign(inv, expenseRead(form));
       if (mySigs().none && inv.invSig === mySigs().primary) inv.invSig = '';   // no signatures of my own yet: follow Settings
       // A sale with an invoice: was this fixing an error (same invoice) or updating the transaction (a new one, 3-A)?
@@ -1329,7 +1337,7 @@ function saleModal(placeId, opts){
       return old ? 'Sale updated' : 'Sale recorded · ' + rs(sale ? sale.total : 0);
     } });
   const form = $('.mform', ov);
-  buyerSuggest(form); pendingSync(form); expenseSync(form, () => sum());
+  buyerSuggest(form); pendingSync(form); expenseSync(form, () => sum()); photoWire(form);
   form.addEventListener('change', e => { if (e.target.name === 'status') pendingSync(form, true); if (e.target.name === 'invFrom') invIntoSync(form, placeId, old); });
   if (opts.openInvoice && $('details.invd', ov)) $('details.invd', ov).open = true;   // from the invoice's Edit
   const read = () => lines.forEach((l, i) => { if (!l.b) return; l.q = parseInt(val(form, 'q_' + i), 10) || 0; l.p = val(form, 'p_' + i); });
@@ -1376,7 +1384,7 @@ function expenseFields(old, placeId){
     '<div class="xs"' + (by === 'me' || by === 'mine' ? '' : ' hidden') + '><div class="two"><label class="f"><span>Date</span><input class="in" type="date" name="xDate" value="' + (x ? x.date : old ? String(old.when).slice(0, 10) : today()) + '"></label>' +
     '<label class="f"><span>Kind of expense</span><select class="in" name="xCat">' + cats.map(c => '<option' + (x && x.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></label></div>' +
     '<div class="two"><label class="f"><span>Paid by</span><input class="in" name="xPaidBy" list="xPeople" maxlength="80" value="' + esc(x ? x.paidBy : '') + '"><datalist id="xPeople">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist></label>' +
-    '<label class="f"><span>Note</span><input class="in" name="xNote" maxlength="300" value="' + esc(x ? x.note : '') + '"></label></div></div></div></div></div>';
+    '<label class="f"><span>Note</span><input class="in" name="xNote" maxlength="300" value="' + esc(x ? x.note : '') + '"></label></div>' + photoField(x) + '</div></div></div></div>';
 }
 function expenseBy(form){ const c = form.elements.xNeed && form.elements.xNeed.checked && form.querySelector('[name=shipBy]:checked'); return c ? c.value : ''; }
 function expenseOnInvoice(form){ const by = expenseBy(form), a = Number(val(form, 'ship')) || 0; return by === 'buyer' ? a : by === 'me' ? -a : 0; }
@@ -1398,7 +1406,7 @@ function expenseRead(form){
   if (!by) return { shipBy: '', ship: '', shipDesc: '' };
   if (!(Number(val(form, 'ship')) > 0)) throw new Error('Please type the expense amount.');
   return { shipBy: by, ship: val(form, 'ship'), shipDesc: val(form, 'shipDesc'),
-    shipExp: by === 'buyer' ? null : { date: val(form, 'xDate'), cat: val(form, 'xCat'), paidBy: val(form, 'xPaidBy'), note: val(form, 'xNote') } };
+    shipExp: by === 'buyer' ? null : Object.assign({ date: val(form, 'xDate'), cat: val(form, 'xCat'), paidBy: val(form, 'xPaidBy'), note: val(form, 'xNote') }, photoRead(form)) };
 }
 function donationModal(placeId, old){
   const place = D.places[placeId], l = old ? old.lines[0] : null;
@@ -1775,11 +1783,64 @@ function expenseModal(placeId, id){
     '<div class="two"><label class="f"><span>Kind of expense</span><select class="in" name="cat">' + cats.map(c => '<option' + (x && x.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></label>' +
     '<label class="f"><span>Where</span><select class="in" name="place">' + placeOptions(sel, { general: true }) + '</select></label></div>' +
     '<div class="two"><label class="f"><span>Paid by</span><input class="in" name="paidBy" list="peopleList" maxlength="80" value="' + esc(x ? x.paidBy : S.me.name) + '"><datalist id="peopleList">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist></label>' +
-    '<label class="f"><span>Note</span><input class="in" name="note" maxlength="300" value="' + esc(x ? x.note : '') + '"></label></div>',
+    '<label class="f"><span>Note</span><input class="in" name="note" maxlength="300" value="' + esc(x ? x.note : '') + '"></label></div>' + photoField(x),
     { ok: x ? 'Save' : 'Add expense', onOk: async form => {
-      await call('saveExpense', { expense: { id: id || '', date: val(form, 'date'), amount: val(form, 'amount'), desc: val(form, 'desc'), cat: val(form, 'cat'), place: val(form, 'place'), paidBy: val(form, 'paidBy'), note: val(form, 'note') } });
+      if (form._shrinking) throw new Error('A photo is still being prepared. Please wait a moment.');
+      await call('saveExpense', { expense: Object.assign({ id: id || '', date: val(form, 'date'), amount: val(form, 'amount'), desc: val(form, 'desc'), cat: val(form, 'cat'), place: val(form, 'place'), paidBy: val(form, 'paidBy'), note: val(form, 'note') }, photoRead(form)) });
       return x ? 'Expense saved' : 'Expense added';
-    } });
+    }, init: form => photoWire(form) });
+}
+/* ---------- expense photos ----------
+   Shrunk on the device (1,600 pixels on the long side, JPEG) so a receipt stays easy to read,
+   then saved with the expense: one row per photo. They are fetched only when shown. */
+const PHOTO_PX = 1600, PHOTO_MAX = 6, PHOTOS = {};
+function photoGet(id){
+  return PHOTOS[id] || (PHOTOS[id] = call('photo', { id }, true).then(j => { if (!j.data) throw new Error('This photo could not be found.'); return j.data; })
+    .catch(e => { delete PHOTOS[id]; throw e; }));
+}
+async function photoShrink(file){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That file isn\u2019t a picture this device can read.')); i.src = url; });
+    const k = Math.min(1, PHOTO_PX / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    let q = 0.82, d = c.toDataURL('image/jpeg', q);
+    while (d.length > 1400000 && q > 0.45) { q -= 0.12; d = c.toDataURL('image/jpeg', q); }
+    return d;
+  } finally { URL.revokeObjectURL(url); }
+}
+const photoField = x => '<div class="f phf"><span style="display:block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:4px">Photos</span>' +
+  '<div class="phs" data-keep="' + esc(x && x.photos || '') + '"><span class="btn sm phadd">📷 Add photos<input type="file" accept="image/*" multiple aria-label="Add photos"></span></div></div>';
+function photoWire(form){
+  const box = form && form.querySelector('.phs'); if (!box) return;
+  const add = $('.phadd', box), items = [];   // { id } kept, or { data } new
+  const draw = () => {
+    box.querySelectorAll('.ph').forEach(e => e.remove());
+    items.forEach((it, i) => { const d = document.createElement('div'); d.className = 'ph'; d.innerHTML = '<img alt="Photo ' + (i + 1) + '"><button type="button" class="ph-x" data-phx="' + i + '" aria-label="Take this photo off">✕</button>';
+      const im = $('img', d); if (it.data) im.src = it.data; else photoGet(it.id).then(u => im.src = u).catch(() => im.alt = 'Not found');
+      box.insertBefore(d, add); });
+    add.hidden = items.length >= PHOTO_MAX;
+  };
+  box.dataset.keep.split(',').filter(String).forEach(id => items.push({ id }));
+  form._photos = items; draw();
+  box.addEventListener('click', e => { const x = e.target.closest('[data-phx]'); if (x) { e.preventDefault(); items.splice(Number(x.dataset.phx), 1); draw(); } });
+  $('input', add).addEventListener('change', async e => {
+    const files = [...e.target.files]; e.target.value = '';
+    form._shrinking = true;
+    try {
+      for (const f of files) { if (items.length >= PHOTO_MAX) { toast('Up to ' + PHOTO_MAX + ' photos for one expense.', true); break; } items.push({ data: await photoShrink(f) }); draw(); }
+    } catch (x) { toast(x.message, true); }
+    finally { form._shrinking = false; }
+  });
+}
+function photoRead(form){ const it = form._photos || []; return { photos: it.filter(x => x.id).map(x => x.id), newPhotos: it.filter(x => x.data).map(x => x.data) }; }
+function photoViewer(x){
+  if (!x || !x.photos) return;
+  const ids = x.photos.split(',');
+  const ov = modal('📷 ' + esc(x.desc), '<div class="phview">' + ids.map((id, i) => '<a target="_blank" rel="noopener" data-phv="' + esc(id) + '"><img alt="Photo ' + (i + 1) + ' loading…"></a>').join('') + '</div>', { ok: false, wide: true });
+  $('.cancel', ov).textContent = 'Close';
+  ids.forEach(id => photoGet(id).then(u => { const a = $('[data-phv="' + id + '"]', ov); if (!a) return; $('img', a).src = u; }).catch(e => { const a = $('[data-phv="' + id + '"]', ov); if (a) a.textContent = e.message; }));
 }
 function personModal(){
   modal('＋ Add a Person', '<label class="f"><span>Name</span><input class="in" name="name" maxlength="60" autofocus></label>' +
@@ -1864,6 +1925,7 @@ document.addEventListener('click', async e => {
       case 'stock': return stockModal(b.dataset.kind, id);
       case 'undoMove': if (!await sure('Undo this stock move?', 'The books go back to where they were.', 'Undo')) return; await call('undoMove', { id }); return toast('Undone');
       case 'addExpense': return expenseModal(id);
+      case 'viewPhotos': return photoViewer(S.expenses.find(e => e.id === id));
       case 'editExpense': return expenseModal('', id);
       case 'deleteExpense': { const x = S.expenses.find(z => z.id === id); if (!await sure('Delete this expense?', esc(x.desc) + ' · ' + rs(x.amount), 'Delete')) return; await call('deleteExpense', { id }); return toast('Expense deleted'); }
       case 'expPlace': XF.place = id; location.hash = '#/expenses'; return;

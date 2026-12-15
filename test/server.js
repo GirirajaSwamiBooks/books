@@ -466,6 +466,31 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   const ppl = A('state').state.people.filter(p => p.access === 'universal' && p.login !== 'gita@gmail.com');
   ppl.forEach(p => A('setAccess', { login: p.login, access: 'readonly' }));
   ok('the last universal person can\u2019t be made read only', !A('setAccess', { login: 'gita@gmail.com', access: 'readonly' }).ok);
+  // Expense photos: one row each in their own table, fetched one at a time
+  {
+    const jpg = n => 'data:image/jpeg;base64,' + Buffer.from('photo ' + n + ' ' + 'x'.repeat(200)).toString('base64');
+    const w0 = changes();
+    const sx = A('saveExpense', { expense: { date: '2026-12-15', amount: 300, desc: 'Courier receipt', newPhotos: [jpg(1), jpg(2)] } });
+    const x = A('state').state.expenses.find(e => e.id === sx.id);
+    ok('an expense keeps its photos (2 photo rows)', x && x.photos.split(',').length === 2 && db.exec("SELECT count(*) AS c FROM photo")[0].c >= 2, x && x.photos);
+    ok('…and the app state carries only their ids', !JSON.stringify(A('state').state).includes(jpg(1).slice(30)));
+    const [p1, p2] = x.photos.split(',');
+    ok('a photo is fetched by its id', A('photo', { id: p1 }).data === jpg(1));
+    ok('read only can look at photos', R('photo', { id: p2 }).data === jpg(2));
+    const w1 = changes(); A('photo', { id: p1 }); ok('looking at a photo writes nothing', changes() === w1);
+    A('saveExpense', { expense: { id: sx.id, date: '2026-12-15', amount: 300, desc: 'Courier receipt', photos: [p2], newPhotos: [jpg(3)] } });
+    const y = A('state').state.expenses.find(e => e.id === sx.id).photos.split(',');
+    ok('edit: one taken off, one added', y.length === 2 && y[0] === p2 && y[1] !== p1);
+    ok('refused: a photo id the expense never had', A('saveExpense', { expense: { id: sx.id, date: '2026-12-15', amount: 300, desc: 'Courier receipt', photos: ['Fnothere', p2] } }).ok && A('state').state.expenses.find(e => e.id === sx.id).photos === p2);
+    ok('refused: something that isn\u2019t a JPEG photo', !A('saveExpense', { expense: { date: '2026-12-15', amount: 1, desc: 'x', newPhotos: ['data:text/html;base64,PGI+'] } }).ok);
+    ok('refused: more than 6 photos', !A('saveExpense', { expense: { date: '2026-12-15', amount: 1, desc: 'x', newPhotos: [1, 2, 3, 4, 5, 6, 7].map(jpg) } }).ok);
+    ok('refused: read only adding a photo', !R('saveExpense', { expense: { date: '2026-12-15', amount: 1, desc: 'x', newPhotos: [jpg(9)] } }).ok);
+    const del = A('deleteExpense', { id: sx.id }); const de = A('log').log.find(e => /^Deleted an expense: Courier receipt/.test(e.what));
+    A('undoLog', { id: de.id });
+    ok('a deleted expense brought back still has its photo', A('photo', { id: A('state').state.expenses.find(e => e.id === sx.id).photos }).data === jpg(2));
+    ok('the practice space reads a live photo it has no copy of', (await db.askPractice({ action: 'photo', token: tok, id: p2 })).data === jpg(2));
+    A('deleteExpense', { id: sx.id });
+  }
 }
 ok('sign out ends the session', A('signOut').ok && A('state').signedOut);
 t.forEach(([n, k]) => console.log((k ? 'PASS ' : 'FAIL ') + n));
