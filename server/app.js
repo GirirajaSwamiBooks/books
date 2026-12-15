@@ -1066,7 +1066,7 @@ function freezeInv_(rows) {
   var f = rows[0];
   return { inv: f.inv, at: now_(), when: f.when, snap: f.invSnap || '', buyer: f.buyer || '', billAddr: f.billAddr || '', billGst: f.billGst || '', billContact: f.billContact || '',
     billPhone: f.billPhone || '', billEmail: f.billEmail || '', disc: num_(f.disc), ship: num_(f.ship), pay: f.pay || '', status: f.status || '', paidOn: f.paidOn || '',
-    invFrom: f.invFrom || '', invSig: f.invSig || '', shipDesc: f.shipDesc || '',
+    invFrom: f.invFrom || '', invSig: f.invSig || '', shipDesc: f.shipDesc || '', shipBy: f.shipBy || '',
     lines: rows.map(function (x) { return [x.book, x.title, num_(x.qty), num_(x.price), num_(x.amount)]; }) };
 }
 function snapOf_(sale) { try { return JSON.parse(sale.invSnap || 'null'); } catch (x) { return null; } }

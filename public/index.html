@@ -1707,7 +1707,7 @@ function invHistOf(sale){ try { const a = JSON.parse(sale.invHist || '[]'); retu
 function invVersion(sale, i){
   const h = invHistOf(sale), v = h[i];
   return { id: sale.id, vk: sale.vk, place: sale.place, inv: v.inv, when: v.when, buyer: v.buyer, billAddr: v.billAddr, billGst: v.billGst, billContact: v.billContact, billPhone: v.billPhone, billEmail: v.billEmail,
-    disc: Number(v.disc) || 0, ship: Number(v.ship) || 0, pay: v.pay, status: v.status, paidOn: v.paidOn, invFrom: v.invFrom, invSig: v.invSig, invSnap: v.snap || '', invHist: JSON.stringify(h.slice(0, i)), ver: i, shipDesc: v.shipDesc || '',
+    disc: Number(v.disc) || 0, ship: Number(v.ship) || 0, pay: v.pay, status: v.status, paidOn: v.paidOn, invFrom: v.invFrom, invSig: v.invSig, invSnap: v.snap || '', invHist: JSON.stringify(h.slice(0, i)), ver: i, shipDesc: v.shipDesc || '', shipBy: v.shipBy || '',
     lines: v.lines.map(([book, title, qty, price, amount]) => ({ book, title, qty: Number(qty) || 0, price: Number(price) || 0, amount: Number(amount) || 0 })) };
 }
 // What changed between two versions, in words.
@@ -1727,6 +1727,7 @@ function invChanges(a, b){
 // The invoice's line for "I need to add expenses": added (the buyer pays it) or taken off (the buyer paid it for us).
 function shipRow(sale, row){
   const d = String(sale.shipDesc || '').trim();
+  if (sale.shipBy === 'mine') return '';   // we paid it ourselves: the buyer's invoice shows nothing
   return sale.ship < 0 ? row(esc(d || 'Expenses'), '−', money(-sale.ship))
     : row(d ? esc(d) : 'Add: Freight / Courier Charges (INR)', '+', money(sale.ship));
 }
