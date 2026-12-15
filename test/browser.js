@@ -62,6 +62,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await shot(pg, 'p-first-login');
     await pg.click('#fakeGsi'); await wait(600);
     ok('the app opens', await pg.isVisible('#main'));
+    ok('390px: a refresh button at the top right, opposite the menu', await pg.evaluate(() => { const r = document.querySelector('#reloadBtn').getBoundingClientRect(), m = document.querySelector('#menuBtn').getBoundingClientRect(); return r.width === 40 && Math.abs(r.top - m.top) < 1 && r.right <= innerWidth && r.left > innerWidth / 2; }));
     await shot(pg, 'p-home-empty');
     // books
     await pg.evaluate(() => location.hash = '#/books'); await wait(200);

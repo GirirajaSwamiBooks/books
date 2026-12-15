@@ -59,7 +59,7 @@ html.practice #signin{background:linear-gradient(180deg,#f6c58f 0,#FFF3C4 320px)
 #nav .me{font-size:13px;color:var(--muted);padding:8px 10px 4px;overflow-wrap:anywhere}
 #wrap{margin-left:210px;min-height:100vh}
 #navShade{display:none}
-#menuBtn{display:none}
+#menuBtn,#reloadBtn{display:none}
 
 /* ---------- header ---------- */
 #hdr{background:linear-gradient(180deg,var(--o1),var(--o2));color:#fff;padding:12px 18px 10px;display:grid;grid-template-columns:76px 1fr 76px;align-items:center;gap:12px;box-shadow:0 2px 0 #b35d17}
@@ -420,7 +420,8 @@ details.invd[open]>summary{margin-bottom:6px}
   body.nav-open #navShade{display:block;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:29}
   #wrap{margin-left:0}
   /* Phones: both pictures stay in the top row; the ☰ and the status share a row underneath (as in the main app). */
-  #menuBtn{display:inline-flex;position:absolute;left:10px;bottom:8px;width:40px;height:40px;border-radius:50%;border:0;background:#fff;color:var(--ink);font-size:22px;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
+  #menuBtn,#reloadBtn{display:inline-flex;position:absolute;left:10px;bottom:8px;width:40px;height:40px;border-radius:50%;border:0;background:#fff;color:var(--ink);font-size:22px;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
+  #reloadBtn{left:auto;right:10px;font-size:21px}
   #hdr{position:relative;grid-template-columns:52px 1fr 52px;padding:10px 10px 56px;gap:8px}
   #hdr .bar{position:absolute;left:60px;right:60px;bottom:16px;margin:0}
   #hdr .pic{width:50px;height:58px;border-radius:10px}
@@ -473,6 +474,7 @@ details.invd[open]>summary{margin-bottom:6px}
   <div id="wrap">
     <header id="hdr">
       <button id="menuBtn" aria-label="Menu">☰</button>
+      <button id="reloadBtn" aria-label="Refresh" title="Refresh">↻</button>
       <img class="pic l picL" alt="">
       <div class="mid">
         <div class="where" id="hWhere"></div>
@@ -2145,6 +2147,7 @@ document.addEventListener('input', e => { if (e.target.id === 'logQ') { LOGQ = e
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.xf; if (!k) return; XF[k] = e.target.value; clearTimeout(XF.t);
   XF.t = setTimeout(() => { const pos = e.target.selectionStart; render(); const n = $('[data-xf="' + k + '"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } }, k === 'q' ? 300 : 0); });
 $('#menuBtn').onclick = () => document.body.classList.toggle('nav-open');
+$('#reloadBtn').onclick = () => location.reload();   // phones: the home-screen app has no browser refresh
 $('#navShade').onclick = () => document.body.classList.remove('nav-open');
 $('#signOut').onclick = async e => { e.preventDefault(); try { await call('signOut', {}, true); } catch (x) {} try { google.accounts.id.disableAutoSelect(); } catch (x) {} signedOut(); };
 
