@@ -498,10 +498,14 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await (await pg.$('.modal .xadd')).screenshot({ path: path.join(OUT, 'sale-expense-choices.png') });
     await pg.click('.modal .ok'); await wait(900);
     ok('…saved: the sale and one expense from it', await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'); const x = s && S.expenses.find(e => e.sale === s.id); return s && s.ship === -50 && x && x.amount === 50 && x.desc === 'Shipping charges' && x.paidBy === 'Madhava'; }));
-    ok('…its invoice subtracts it', await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'); const d = document.createElement('div'); d.innerHTML = invoiceHtml(s); return /Subtract: Shipping charges, paid by the buyer on our behalf/.test(d.textContent); }));
+    ok('…its invoice shows just the description, then − and the amount', await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'); const d = document.createElement('div'); d.innerHTML = invoiceHtml(s); const r = [...d.querySelectorAll('.itot tr')].find(t => /Shipping charges/.test(t.textContent)); return r && /^Shipping charges\s*−\s*50\.00$/.test(r.textContent.replace(/[\s\u00a0]+/g, ' ').trim()); }), await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'); const d = document.createElement('div'); d.innerHTML = invoiceHtml(s); const r = [...d.querySelectorAll('.itot tr')].find(t => /Shipping/.test(t.textContent)); return r ? JSON.stringify(r.textContent) : d.querySelector('.itot') && d.querySelector('.itot').textContent; }));
     await pg.evaluate(() => { Object.assign(XF, { place: '*', cat: '', from: '', to: '', q: '' }); location.hash = '#/expenses'; }); await wait(300);
-    ok('Expenses: it shows "From a sale", with no Delete', await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'), x = S.expenses.find(e => e.sale === s.id), r = document.querySelector('.row:has([data-id="' + x.id + '"])'); return /From a sale/.test(r.textContent) && !r.querySelector('[data-act=deleteExpense]'); }));
-    await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'); return call('deleteSale', { id: s.id }); }); await wait(300);
+    ok('Expenses: it shows "From a sale", with Delete', await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'), x = S.expenses.find(e => e.sale === s.id), r = document.querySelector('.row:has([data-id="' + x.id + '"])'); return /From a sale/.test(r.textContent) && !!r.querySelector('[data-act=deleteExpense]'); }));
+    await pg.click('.row:has-text("Shipping charges") [data-act=deleteExpense]'); await wait(300);
+    ok('deleting it asks: correct the invoice or a new one', await pg.isVisible('.modal >> text=I was updating a transaction, please create a new invoice.'));
+    await pg.click('.modal [data-k=update]'); await wait(800);
+    ok('…a new invoice, and the expense is gone', await pg.evaluate(() => { const s = D.sales.find(x => /-A$/.test(x.inv || '') && invHistOf(x).length && !x.shipBy); return s && !S.expenses.some(e => e.sale === s.id); }));
+    await pg.evaluate(() => { const s = D.sales.find(x => x.shipX && !x.shipBy && /-A$/.test(x.inv || '')); return call('deleteSale', { id: s.id }); }); await wait(300);
     ok('deleting that sale takes its expense away', await pg.evaluate(() => !S.expenses.some(e => e.sale && !D.saleById[e.sale])));
     // Expense photos: a phone-sized photo of a receipt, shrunk on the device, still readable
     {

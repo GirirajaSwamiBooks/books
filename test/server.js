@@ -332,7 +332,30 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
     const ed = A('log').log.find(e => /^Edited a sale/.test(e.what));
     A('undoLog', { id: ed.id });
     ok('undoing the untick brings the expense back', xOf(m.id) && xOf(m.id).amount === 80);
-    A('deleteSale', { id: m.id }); A('deleteSale', { id: b.id });
+    // A sale's expense photo stays through edits of the sale (and its invoice)
+    const pj = 'data:image/jpeg;base64,' + Buffer.from('receipt').toString('base64');
+    const m4 = A('sell', Object.assign({ shipBy: 'me', ship: 40, shipDesc: 'Courier', shipExp: { newPhotos: [pj] } }, base));
+    const ph4 = xOf(m4.id).photos;
+    A('sell', Object.assign({ id: m4.id, invMode: 'error', shipBy: 'me', ship: 45, shipDesc: 'Courier', shipExp: { photos: [ph4] } }, base));
+    A('sell', Object.assign({ id: m4.id, invMode: 'update', shipBy: 'me', ship: 45, shipDesc: 'Courier', shipExp: {} }, base));
+    ok('a sale\u2019s expense photo stays when the sale is edited, or its invoice updated', ph4 && xOf(m4.id).photos === ph4 && A('photo', { id: ph4 }).data === pj);
+    A('sell', Object.assign({ id: m4.id, invMode: 'error', shipBy: '' }, base)); A('sell', Object.assign({ id: m4.id, invMode: 'error', shipBy: 'mine', ship: 45, shipDesc: 'Courier', shipExp: { photos: [] } }, base));
+    ok('…and when its expense is unticked and ticked again', xOf(m4.id).photos === ph4);
+    A('deleteSale', { id: m4.id });
+    // Deleting a sale's expense from Expenses
+    const m2 = A('sell', Object.assign({ shipBy: 'me', ship: 70, shipDesc: 'Courier', shipExp: {} }, base));
+    const x2 = xOf(m2.id), inv0 = first(m2.id).inv;
+    ok('delete (buyer paid it for us): asks how the invoice changes', !A('removeSaleExpense', { id: x2.id }).ok && xOf(m2.id));
+    A('removeSaleExpense', { id: x2.id, invMode: 'update' });
+    ok('…a new invoice: ' + inv0 + '-A, the expense gone, nothing taken off', first(m2.id).inv === inv0 + '-A' && !xOf(m2.id) && !Number(first(m2.id).ship) && !first(m2.id).shipBy, first(m2.id).inv);
+    A('undoLog', { id: A('log').log.find(e => /^Deleted an expense from a sale/.test(e.what)).id });
+    ok('…undo brings the expense and the invoice back', xOf(m2.id) && first(m2.id).inv === inv0 && Number(first(m2.id).ship) === -70);
+    A('removeSaleExpense', { id: xOf(m2.id).id, invMode: 'error' });
+    ok('…or the same invoice, corrected', first(m2.id).inv === inv0 && !xOf(m2.id) && !Number(first(m2.id).ship));
+    const m3 = A('sell', Object.assign({ shipBy: 'mine', ship: 30, shipDesc: 'Stall', shipExp: {} }, base));
+    A('removeSaleExpense', { id: xOf(m3.id).id });
+    ok('delete (we paid it): no question, the invoice is unchanged', !xOf(m3.id) && first(m3.id).inv === m3.inv && !first(m3.id).shipBy);
+    A('deleteSale', { id: m.id }); A('deleteSale', { id: b.id }); A('deleteSale', { id: m2.id }); A('deleteSale', { id: m3.id });
   }
   A('deleteSale', { id: v1.id });
   ok('a deleted sale shows as cancelled', ask({ action: 'verifyInvoice', id: v1.id, k }).cancelled);

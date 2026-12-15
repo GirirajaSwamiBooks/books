@@ -581,6 +581,30 @@ var ACTIONS = {
     return { id: rec.id };
   },
   deleteExpense: function (r) { deleteExpense_(String(r.id || ''), r.me.name); },
+  /* Deleting an expense that was added on a sale: the sale's "I need to add expenses" is taken off.
+     We paid it ourselves: the invoice is untouched. The buyer paid it for us: it was taken off the
+     invoice, so the invoice changes: corrected (invMode 'error') or a new one, 3-A ('update'). */
+  removeSaleExpense: function (r) {
+    var x = one_('Expenses', String(r.id || ''));
+    if (!live_(x)) throw new Error('That expense is already deleted.');
+    var lines = x.sale ? saleLines_(x.sale) : [];
+    if (!lines.length) { deleteExpense_(x.id, r.me.name); return; }
+    var f = lines[0], before = lines.map(saleSnap_);
+    if (f.shipBy === 'me' && f.inv) {
+      if (r.invMode !== 'error' && r.invMode !== 'update') throw new Error('Please choose how the invoice should change.');
+      if (r.invMode === 'update') {
+        var hist = []; try { hist = JSON.parse(f.invHist || '[]') || []; } catch (e) { hist = []; }
+        hist.push(freezeInv_(lines));
+        f.invHist = JSON.stringify(hist);
+        f.inv = String(f.inv).replace(/-[A-Z]+$/, '') + '-' + letters_(hist.length);
+      }
+    }
+    f.ship = ''; f.shipBy = ''; put_('Sales', f);   // shipX stays, so undo can bring the expense back
+    x.deleted = 'yes'; put_('Expenses', x);
+    logIt_(r.me.name, 'Deleted an expense from a sale: ' + x.desc + ', ₹' + x.amount + ' (' + x.placeName + ')' + (f.inv && r.invMode === 'update' ? '; new invoice ' + f.inv : ''),
+      f.id, { t: 'sale-edit', id: f.id, before: before });
+    return { inv: f.inv || '' };
+  },
   /* One expense photo (the app asks only when it is shown). Writes nothing. */
   photo: function (r) { return { ok: true, data: DB.photoGet(String(r.id || '')) }; }
 };
@@ -884,7 +908,9 @@ function saleExp_(f, d, by) {
 var MAX_PHOTOS_ = 6, MAX_PHOTO_CHARS_ = 1500000;
 function photos_(row, keep, fresh) {
   var had = String(row && row.photos || '').split(',').filter(String);
-  var ids = (Array.isArray(keep) ? keep : []).map(String).filter(function (id) { return had.indexOf(id) >= 0; });
+  // Only photos taken off on purpose go: a save that doesn't send the list keeps them all,
+  // and an expense coming back (ticked again on its sale) keeps the ones it had.
+  var ids = !Array.isArray(keep) || (row && row.deleted === 'yes') ? had.slice() : keep.map(String).filter(function (id) { return had.indexOf(id) >= 0; });
   fresh = Array.isArray(fresh) ? fresh : [];
   if (ids.length + fresh.length > MAX_PHOTOS_) throw new Error('An expense can have up to ' + MAX_PHOTOS_ + ' photos.');
   fresh.forEach(function (d) {

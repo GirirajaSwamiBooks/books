@@ -796,7 +796,7 @@ function saleRow(s, ids, pendOnly){
 function expenseRows(xs, showPlace){
   if (!xs.length) return '<div class="empty">No expenses yet.</div>';
   return '<div class="rows">' + xs.map(x => '<div class="row sr"><div class="main"><b>' + esc(x.desc) + '</b><div class="sm">' + fmtDate(x.date) + ' · ' + esc(x.cat) + (showPlace ? ' · ' + esc(placeName(x.place)) : '') + (x.paidBy ? ' · paid by ' + esc(x.paidBy) : '') + (x.note ? ' · ' + esc(x.note) : '') + (x.sale && D.saleById[x.sale] ? ' <span class="tag">From a sale</span>' : '') + '</div></div>' +
-    '<div class="amt" style="color:var(--red)">' + rs(x.amount) + '</div><div class="btns">' + (x.photos ? '<button class="btn sm" data-act="viewPhotos" data-id="' + x.id + '" title="Photos">📷 ' + x.photos.split(',').length + '</button>' : '') + '<button class="btn sm" data-act="editExpense" data-id="' + x.id + '">Edit</button>' + (x.sale && D.saleById[x.sale] ? '' : '<button class="btn red sm" data-act="deleteExpense" data-id="' + x.id + '">Delete</button>') + '</div></div>').join('') + '</div>';
+    '<div class="amt" style="color:var(--red)">' + rs(x.amount) + '</div><div class="btns">' + (x.photos ? '<button class="btn sm" data-act="viewPhotos" data-id="' + x.id + '" title="Photos">📷 ' + x.photos.split(',').length + '</button>' : '') + '<button class="btn sm" data-act="editExpense" data-id="' + x.id + '">Edit</button>' + '<button class="btn red sm" data-act="deleteExpense" data-id="' + x.id + '">Delete</button>' + '</div></div>').join('') + '</div>';
 }
 function moveGroups(pid){
   const g = {}, out = [];
@@ -1023,7 +1023,7 @@ function statementHtml(c, list){
     s.lines.filter(l => l.book !== 'DONATION').forEach(l => { basic += l.qty * l.price; net += l.amount;
       rows += '<tr><td class="c">' + (++n) + '</td><td class="c">' + dotDate(s.when) + '</td><td class="c">' + esc(s.inv || '—') + '</td><td>' + esc(invTitle(l.book)) + '</td><td class="c">' + l.qty + '</td><td class="r">' + money(l.price) + '</td><td class="r">' + (s.disc ? s.disc + ' %' : '') + '</td><td class="r">' + money(l.amount) + '</td></tr>'; });
     if (s.ship) { if (s.ship > 0) ship += s.ship; else shipLess -= s.ship;
-      rows += '<tr><td></td><td class="c">' + dotDate(s.when) + '</td><td class="c">' + esc(s.inv || '—') + '</td><td>' + (esc(String(s.shipDesc || '').trim()) || (s.ship > 0 ? 'Courier charges' : 'Expenses')) + (s.ship < 0 ? ' (paid by the buyer on our behalf)' : '') + '</td><td></td><td></td><td></td><td class="r">' + (s.ship < 0 ? '−' : '') + money(Math.abs(s.ship)) + '</td></tr>'; }
+      rows += '<tr><td></td><td class="c">' + dotDate(s.when) + '</td><td class="c">' + esc(s.inv || '—') + '</td><td>' + (esc(String(s.shipDesc || '').trim()) || (s.ship > 0 ? 'Courier charges' : 'Expenses')) + '</td><td></td><td></td><td></td><td class="r">' + (s.ship < 0 ? '−' : '') + money(Math.abs(s.ship)) + '</td></tr>'; }
     if (s.status === 'pending') due += s.total;
   });
   const grand = net + ship - shipLess, row = (a, b, cc) => '<tr><td>' + a + '</td><td class="r">' + (b || '') + '</td><td class="r">' + cc + '</td></tr>';
@@ -1343,9 +1343,10 @@ function saleModal(placeId, opts){
     (list.length ? '<div id="slLines"></div><div style="margin-top:8px"><button type="button" class="btn sm" data-more="1">＋ Add another book</button></div>' : '<div class="empty">No books in stock here.</div>') +
     '<div class="bigtotal" id="saleTotal">₹0</div>' +
     '<label class="f"><span>Payment</span>' + payChips(old && old.pay) + '</label>' +
-    '<label class="f"><span>Paid?</span>' + statusChips(old && old.status) + '</label>' + expenseFields(old, placeId) +
+    '<label class="f"><span>Paid?</span>' + statusChips(old && old.status) + '</label>' +
     (INVOICES ? '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label>' + invoiceFields(old, placeId)
-      : '<div class="two">' + buyerField(old) + '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>');
+      : '<div class="two">' + buyerField(old) + '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>') +
+    expenseFields(old, placeId);
   const title = old ? 'Edit Sale' : single ? 'Sell ' + esc(bookName(opts.book)) : 'Multiple Book Sale';
   const ov = modal(title, body, { wide: true, fixed: true, ok: old ? 'Save changes' : 'Record sale',
     onOk: async form => {
@@ -1634,8 +1635,8 @@ function invChanges(a, b){
 // The invoice's line for "I need to add expenses": added (the buyer pays it) or taken off (the buyer paid it for us).
 function shipRow(sale, row){
   const d = String(sale.shipDesc || '').trim();
-  return sale.ship < 0 ? row('Subtract: ' + esc(d || 'Expenses') + ', paid by the buyer on our behalf (INR)', '−', money(-sale.ship))
-    : row('Add: ' + (d ? esc(d) : 'Freight / Courier Charges') + ' (INR)', '+', money(sale.ship));
+  return sale.ship < 0 ? row(esc(d || 'Expenses'), '−', money(-sale.ship))
+    : row(d ? esc(d) : 'Add: Freight / Courier Charges (INR)', '+', money(sale.ship));
 }
 const invTotal = v => v.lines.filter(l => l.book !== 'DONATION').reduce((t, l) => t + l.amount, 0) + (Number(v.ship) || 0);
 const invDateOf = v => { const o = invSnapOf(v); return o && o.d ? o.d : v.when; };
@@ -1958,7 +1959,14 @@ document.addEventListener('click', async e => {
       case 'addExpense': return expenseModal(id);
       case 'viewPhotos': return photoViewer(S.expenses.find(e => e.id === id));
       case 'editExpense': return expenseModal('', id);
-      case 'deleteExpense': { const x = S.expenses.find(z => z.id === id); if (!await sure('Delete this expense?', esc(x.desc) + ' · ' + rs(x.amount), 'Delete')) return; await call('deleteExpense', { id }); return toast('Expense deleted'); }
+      case 'deleteExpense': { const x = S.expenses.find(z => z.id === id), sl = x && x.sale && D.saleById[x.sale];
+        if (sl) {   // an expense added on a sale: its invoice changes only if the buyer paid it for us
+          let invMode = '';
+          if (sl.shipBy === 'me' && sl.inv) { invMode = await editKind(sl); if (!invMode) return; }
+          else if (!await sure('Delete this expense?', esc(x.desc) + ' · ' + rs(x.amount) + '. It was added on a sale' + (sl.inv ? ' (invoice ' + esc(sl.inv) + ')' : '') + (sl.shipBy === 'me' ? '.' : '; the invoice doesn\u2019t change.'), 'Delete')) return;
+          const j = await call('removeSaleExpense', { id, invMode }); return toast('Expense deleted' + (invMode === 'update' ? ' · new invoice ' + j.inv : ''));
+        }
+        if (!await sure('Delete this expense?', esc(x.desc) + ' · ' + rs(x.amount), 'Delete')) return; await call('deleteExpense', { id }); return toast('Expense deleted'); }
       case 'expPlace': XF.place = id; location.hash = '#/expenses'; return;
       case 'expCsv': return csv('expenses-' + today(), ['Date', 'Place', 'Region', 'Kind', 'Description', 'Amount (INR)', 'Paid by', 'Note', 'Recorded by'],
         expFiltered().map(x => [x.date, placeName(x.place), x.place && D.places[x.place] ? placeName(D.places[x.place].region) : '', x.cat, x.desc, x.amount, x.paidBy, x.note, x.by]));
