@@ -289,7 +289,9 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.evaluate(() => location.hash = '#/event/E1'); await wait(300);
     await shot(pg, 'c-event');
     ok('1280px: event fits', await fits(pg));
-    ok('totals: collections ₹700 + ₹501, ₹602.5 to come (25% off ₹750, plus ₹40 courier), expenses ₹1,200', await pg.evaluate(() => { const x = document.querySelector('.totals').textContent; return x.includes('₹1,201') && x.includes('₹602.5 still to come') && x.includes('₹1,200'); }));
+    ok('totals: collections ₹700 + ₹501, ₹562.5 to come (25% off ₹750; the ₹40 expense the buyer pays isn\u2019t counted), expenses ₹1,200', await pg.evaluate(() => { const x = document.querySelector('.totals').textContent; return x.includes('₹1,201') && x.includes('₹562.5 still to come') && x.includes('₹1,200'); }));
+    ok('…the ₹40 is noted on its own line, not counted', await pg.evaluate(() => [...document.querySelectorAll('.tbl tr.pass')].some(r => /still to collect from buyers/.test(r.textContent) && /₹40/.test(r.textContent))));
+    ok('…and on the sale', await pg.evaluate(() => [...document.querySelectorAll('.row.sr')].some(r => /incl\. ₹40 .* to collect/.test(r.textContent))));
     await pg.click('[data-act=markPaid]'); await pg.click('.modal .ok'); await pg.waitForSelector('.modal', { state: 'detached', timeout: 5000 }).catch(() => {}); await wait(100);
     ok('mark paid', await pg.evaluate(() => !S.sales.some(s => s.status === 'pending')));
     await pg.click('[data-act=editSale] >> nth=0'); await wait(200);

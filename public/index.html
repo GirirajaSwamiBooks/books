@@ -147,6 +147,7 @@ main{padding:16px 18px 60px;max-width:1500px}
 .row{border:1px solid var(--line2);background:#fffaf2;border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .row .main{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .row .amt{font-weight:700;white-space:nowrap}
+.tbl tr.pass td{color:var(--muted);font-size:13px}
 .bk-stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
 .stat{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12.5px;background:#e7f2e6;color:#2f6b3a}
 .stat b{font-size:14px}
@@ -582,12 +583,15 @@ const inScope = (ids, p) => !ids || ids.includes(p);
 const booksSorted = list => list.slice().sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) || String(a.lang).localeCompare(String(b.lang)));
 const INKIND = 'Expenses the buyer paid for us';
 function totals(ids){
-  const t = { books: 0, collected: 0, pending: 0, byPay: {}, pendByPay: {}, donations: 0, expenses: 0, byCat: {} };
+  const t = { passPaid: 0, passPend: 0, books: 0, collected: 0, pending: 0, byPay: {}, pendByPay: {}, donations: 0, expenses: 0, byCat: {} };
   S.sales.forEach(s => {
     if (!inScope(ids, s.place)) return;
     if (s.book !== 'DONATION') t.books += s.qty;
     else t.donations += s.amount;
-    const m = s.amount + s.ship;   // a courier charge is kept on the sale's first row
+    // An expense the buyer pays (added to their invoice) is collected for it, not earned: kept out of
+    // the totals and shown on its own line. One the buyer paid for us comes off what they owe.
+    const m = s.amount + Math.min(0, s.ship);
+    if (s.ship > 0) { if (s.status === 'pending') t.passPend += s.ship; else t.passPaid += s.ship; }
     if (s.status === 'pending') { t.pending += m; t.pendByPay[s.pay] = (t.pendByPay[s.pay] || 0) + m; }
     else { t.collected += m; t.byPay[s.pay] = (t.byPay[s.pay] || 0) + m; }
     if (s.ship < 0) { t.collected -= s.ship; t.byPay[INKIND] = (t.byPay[INKIND] || 0) - s.ship; }   // the buyer paid an expense of ours: received in kind
@@ -771,7 +775,10 @@ function payTable(t){
   h += '<tr class="sum"><td>Collections</td><td class="r">' + rs(t.collected) + '</td></tr>';
   if (t.pending) h += '<tr class="pend"><td>Still to come</td><td class="r">' + rs(t.pending) + '</td></tr>';
   h += '<tr class="exp"><td>Expenses</td><td class="r">−' + rs(t.expenses) + '</td></tr>';
-  h += '<tr class="net"><td>Net</td><td class="r">' + rsSigned(t.net) + '</td></tr></table></div>';
+  h += '<tr class="net"><td>Net</td><td class="r">' + rsSigned(t.net) + '</td></tr>';
+  if (t.passPaid) h += '<tr class="pass"><td>Expenses buyers paid with their purchase <small>(not counted)</small></td><td class="r">' + rs(t.passPaid) + '</td></tr>';
+  if (t.passPend) h += '<tr class="pass"><td>Expenses still to collect from buyers <small>(not counted)</small></td><td class="r">' + rs(t.passPend) + '</td></tr>';
+  h += '</table></div>';
   return h;
 }
 const SHOW = {};
@@ -787,7 +794,7 @@ function saleRow(s, ids, pendOnly){
   const what = s.lines.map(l => l.book === 'DONATION' ? '♥ Donation' : (l.qty > 1 ? l.qty + ' × ' : '') + esc(bookName(l.book))).join(', ');
   const where = (!ids || ids.length > 1) ? ' · ' + esc(placeName(s.place)) : '';
   return '<div class="row sr' + (s.status === 'pending' ? ' pending' : '') + '"><div class="main"><b>' + what + '</b>' +
-    '<div class="sm">' + fmtWhen(s.when) + where + ' · ' + esc(s.pay) + (s.status === 'pending' ? ' · <span class="tag pend">to come' + (s.buyer ? ' from ' + esc(s.buyer) : '') + '</span>' : (s.buyer ? ' · ' + esc(s.buyer) : '')) + (s.note ? ' · ' + esc(s.note) : '') + ' · by ' + esc(s.by) + '</div></div>' +
+    '<div class="sm">' + fmtWhen(s.when) + where + ' · ' + esc(s.pay) + (s.status === 'pending' ? ' · <span class="tag pend">to come' + (s.buyer ? ' from ' + esc(s.buyer) : '') + '</span>' : (s.buyer ? ' · ' + esc(s.buyer) : '')) + (s.note ? ' · ' + esc(s.note) : '') + ' · by ' + esc(s.by) + (s.ship > 0 ? ' · <span class="tag">incl. ' + rs(s.ship) + ' ' + esc(s.shipDesc || 'expenses') + ' to collect</span>' : '') + '</div></div>' +
     '<div class="amt">' + rs(s.total) + '</div><div class="btns">' +
     (s.status === 'pending' ? '<button class="btn gold sm" data-act="markPaid" data-id="' + s.id + '">Mark paid</button>' : '') +
     (INVOICES && (s.inv || s.lines.some(l => l.book !== 'DONATION')) ? '<button class="btn sm" data-act="invoice" data-id="' + s.id + '" title="Download the invoice (PDF)">📄 Invoice</button>' : '') +
