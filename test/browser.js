@@ -330,6 +330,9 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.fill('#logQ', ''); await wait(100);
     // deleting a book where it lives
     await pg.evaluate(() => location.hash = '#/books'); await wait(200);
+    ok('Books page: total stock and stock by region, adding up', await pg.evaluate(() => { const rs = [...document.querySelectorAll('.row')].filter(r => r.querySelector('.byreg'));
+      return rs.length > 0 && rs.every(r => { const t = +(/(-?\d+) in stock in total/.exec(r.innerText) || [])[1]; const sum = [...r.querySelector('.byreg').innerText.matchAll(/: (-?\d+)/g)].reduce((a, m) => a + +m[1], 0); return t === sum && S.regions.some(g => r.querySelector('.byreg').innerText.includes(g.name)); }); }));
+    await shot(pg, 'p-books-byregion');
     await pg.click('.row:has-text("Coming Back") [data-act=editBook]'); await wait(200);
     await pg.click('.modal [data-act=deleteBook]'); await wait(200);
     await pg.click('.modal:has-text("Delete Coming Back") .ok'); await wait(800);

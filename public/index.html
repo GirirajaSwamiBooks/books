@@ -790,13 +790,17 @@ function movesList(pid){
 /* ---------- Books ---------- */
 function pgBooks(){
   const st = {}, sold = soldAt(null);
-  Object.values(D.stock).forEach(m => Object.keys(m).forEach(b => st[b] = (st[b] || 0) + m[b]));
+  const byReg = {};   // book -> region -> copies (a region's events count in their region)
+  Object.keys(D.stock).forEach(pid => { const m = D.stock[pid], pl = D.places[pid], rid = pl ? pl.region : '';
+    Object.keys(m).forEach(b => { st[b] = (st[b] || 0) + m[b]; if (m[b]) { const r = byReg[b] = byReg[b] || {}; r[rid] = (r[rid] || 0) + m[b]; } }); });
+  const regLine = b => { const r = byReg[b] || {}; const ks = Object.keys(r).filter(k => r[k]).sort((x, y) => placeName(x).localeCompare(placeName(y)));
+    return ks.length ? '<div class="sm byreg">' + ks.map(k => esc(placeName(k)) + ': ' + r[k]).join(' · ') + '</div>' : ''; };
   const act = booksSorted(S.books.filter(b => b.active !== 'no')), gone = booksSorted(S.books.filter(b => b.active === 'no'));
   let body = '';
   if (!act.length) body = '<div class="empty">No books yet. Press ＋ Add a Book.</div>';
   body += '<div class="rows">';
   act.forEach(b => {
-    body += '<div class="row"><div class="main"><b>' + esc(b.title) + '</b><div class="sm">' + (b.lang ? '<span class="tag lang">' + esc(b.lang) + '</span> ' : '') + (st[b.id] || 0) + ' in stock · ' + (sold[b.id] || 0) + ' sold</div></div><div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button></div>';
+    body += '<div class="row"><div class="main"><b>' + esc(b.title) + '</b><div class="sm">' + (b.lang ? '<span class="tag lang">' + esc(b.lang) + '</span> ' : '') + (st[b.id] || 0) + ' in stock in total · ' + (sold[b.id] || 0) + ' sold</div>' + regLine(b.id) + '</div><div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button></div>';
   });
   body += '</div>';
   if (gone.length) body += '<div class="grp">Hidden books</div><div class="rows">' + gone.map(b => '<div class="row" style="opacity:.7"><div class="main">' + bookFull(b) + '</div><div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button></div>').join('') + '</div>';
