@@ -968,8 +968,7 @@ function sheetTables_() {
   var sum = {};
   var t = function (id) { return sum[id] = sum[id] || { sold: 0, coll: 0, pend: 0, don: 0, exp: 0 }; };
   // An expense the buyer pays is collected for it, not earned: left out of the totals.
-  sales.forEach(function (x) { var o = t(x.place), m = num_(x.amount) + Math.min(0, num_(x.ship)); if (x.book !== 'DONATION') o.sold += num_(x.qty); else o.don += num_(x.amount); if (x.status === 'pending') o.pend += m; else o.coll += m;
-    if (num_(x.ship) < 0) o.coll -= num_(x.ship); });   // an expense the buyer paid for us: received in kind
+  sales.forEach(function (x) { var o = t(x.place), m = num_(x.amount) + Math.min(0, num_(x.ship)); if (x.book !== 'DONATION') o.sold += num_(x.qty); else o.don += num_(x.amount); if (x.status === 'pending') o.pend += m; else o.coll += m;});   // an expense the buyer paid for us: only an expense (not a collection)
   exps.forEach(function (x) { t(x.place || '').exp += num_(x.amount); });
   // Stock on hand: one row per book, one column per place
   var plist = [];

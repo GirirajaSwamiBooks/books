@@ -615,7 +615,6 @@ const regionsSorted = () => S.regions.map(r => D.places[r.id]).sort((a, b) => (a
 function scopeIds(place){ if (!place) return null; return place.type === 'region' ? [place.id].concat(eventsOf(place.id).map(e => e.id)) : [place.id]; }
 const inScope = (ids, p) => !ids || ids.includes(p);
 const booksSorted = list => list.slice().sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) || String(a.lang).localeCompare(String(b.lang)));
-const INKIND = 'Expenses the buyer paid for us';
 function totals(ids){
   const t = { passPaid: 0, passPend: 0, books: 0, collected: 0, pending: 0, byPay: {}, pendByPay: {}, donations: 0, expenses: 0, byCat: {} };
   S.sales.forEach(s => {
@@ -628,7 +627,7 @@ function totals(ids){
     if (s.ship > 0) { if (s.status === 'pending') t.passPend += s.ship; else t.passPaid += s.ship; }
     if (s.status === 'pending') { t.pending += m; t.pendByPay[s.pay] = (t.pendByPay[s.pay] || 0) + m; }
     else { t.collected += m; t.byPay[s.pay] = (t.byPay[s.pay] || 0) + m; }
-    if (s.ship < 0) { t.collected -= s.ship; t.byPay[INKIND] = (t.byPay[INKIND] || 0) - s.ship; }   // the buyer paid an expense of ours: received in kind
+    // An expense the buyer paid for us comes off what they owe and shows only as an expense (Gita, 15 Dec).
   });
   S.expenses.forEach(x => { if (ids ? ids.includes(x.place) : true) { t.expenses += x.amount; t.byCat[x.cat] = (t.byCat[x.cat] || 0) + x.amount; } });
   t.net = t.collected - t.expenses;
