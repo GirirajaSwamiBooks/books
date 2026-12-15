@@ -337,6 +337,12 @@ details.invd{margin-top:10px;border:1px solid var(--line);border-radius:10px;pad
 .invinto{display:flex;gap:8px;align-items:flex-start;margin:2px 0 6px;cursor:pointer}
 .invinto input{margin-top:3px}
 .invinto small{color:var(--muted)}
+.xadd{border:1px solid #ecdcbc;border-radius:10px;padding:8px 10px;margin:6px 0 10px;background:#fffaf0}
+.xopt{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.xopt input{margin-top:3px;flex:none}
+.xopt small{color:var(--muted)}
+.xadd .xch{margin:8px 0 2px}
+.xadd .xch .xopt{margin:0 0 8px}
 .sigp{display:flex;gap:5px;align-items:center;font-size:14px;color:var(--muted);white-space:nowrap;cursor:pointer}
 details.invd>summary{cursor:pointer;font-weight:600;-webkit-tap-highlight-color:transparent;user-select:none}
 details.invd[open]>summary{margin-bottom:6px}
@@ -536,7 +542,7 @@ function derive(){
     let g = D.saleById[s.id];
     s.ship = Number(s.ship) || 0;
     if (!g) { g = D.saleById[s.id] = { id: s.id, when: s.when, place: s.place, pay: s.pay, status: s.status, buyer: s.buyer, note: s.note, by: s.by, paidOn: s.paidOn, lines: [], total: s.ship,
-      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship, invFrom: s.invFrom || '', invSig: s.invSig || '', invReg: s.invReg || '', invHist: s.invHist || '', invSnap: s.invSnap || '' }; D.sales.push(g); }
+      inv: s.inv, vk: s.vk, billAddr: s.billAddr, billGst: s.billGst, billContact: s.billContact, billPhone: s.billPhone, billEmail: s.billEmail, disc: Number(s.disc) || 0, ship: s.ship, invFrom: s.invFrom || '', invSig: s.invSig || '', invReg: s.invReg || '', invHist: s.invHist || '', invSnap: s.invSnap || '', shipDesc: s.shipDesc || '', shipBy: s.shipBy || (s.ship > 0 ? 'buyer' : ''), shipX: s.shipX || '' }; D.sales.push(g); }
     g.lines.push(s); g.total += s.amount;
   });
   D.sales.sort((a, b) => a.when < b.when ? 1 : a.when > b.when ? -1 : (b.id.slice(1) - a.id.slice(1)));
@@ -553,6 +559,7 @@ const regionsSorted = () => S.regions.map(r => D.places[r.id]).sort((a, b) => (a
 function scopeIds(place){ if (!place) return null; return place.type === 'region' ? [place.id].concat(eventsOf(place.id).map(e => e.id)) : [place.id]; }
 const inScope = (ids, p) => !ids || ids.includes(p);
 const booksSorted = list => list.slice().sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) || String(a.lang).localeCompare(String(b.lang)));
+const INKIND = 'Expenses the buyer paid for us';
 function totals(ids){
   const t = { books: 0, collected: 0, pending: 0, byPay: {}, pendByPay: {}, donations: 0, expenses: 0, byCat: {} };
   S.sales.forEach(s => {
@@ -562,6 +569,7 @@ function totals(ids){
     const m = s.amount + s.ship;   // a courier charge is kept on the sale's first row
     if (s.status === 'pending') { t.pending += m; t.pendByPay[s.pay] = (t.pendByPay[s.pay] || 0) + m; }
     else { t.collected += m; t.byPay[s.pay] = (t.byPay[s.pay] || 0) + m; }
+    if (s.ship < 0) { t.collected -= s.ship; t.byPay[INKIND] = (t.byPay[INKIND] || 0) - s.ship; }   // the buyer paid an expense of ours: received in kind
   });
   S.expenses.forEach(x => { if (ids ? ids.includes(x.place) : true) { t.expenses += x.amount; t.byCat[x.cat] = (t.byCat[x.cat] || 0) + x.amount; } });
   t.net = t.collected - t.expenses;
@@ -766,8 +774,8 @@ function saleRow(s, ids, pendOnly){
 }
 function expenseRows(xs, showPlace){
   if (!xs.length) return '<div class="empty">No expenses yet.</div>';
-  return '<div class="rows">' + xs.map(x => '<div class="row sr"><div class="main"><b>' + esc(x.desc) + '</b><div class="sm">' + fmtDate(x.date) + ' · ' + esc(x.cat) + (showPlace ? ' · ' + esc(placeName(x.place)) : '') + (x.paidBy ? ' · paid by ' + esc(x.paidBy) : '') + (x.note ? ' · ' + esc(x.note) : '') + '</div></div>' +
-    '<div class="amt" style="color:var(--red)">' + rs(x.amount) + '</div><div class="btns"><button class="btn sm" data-act="editExpense" data-id="' + x.id + '">Edit</button><button class="btn red sm" data-act="deleteExpense" data-id="' + x.id + '">Delete</button></div></div>').join('') + '</div>';
+  return '<div class="rows">' + xs.map(x => '<div class="row sr"><div class="main"><b>' + esc(x.desc) + '</b><div class="sm">' + fmtDate(x.date) + ' · ' + esc(x.cat) + (showPlace ? ' · ' + esc(placeName(x.place)) : '') + (x.paidBy ? ' · paid by ' + esc(x.paidBy) : '') + (x.note ? ' · ' + esc(x.note) : '') + (x.sale && D.saleById[x.sale] ? ' <span class="tag">From a sale</span>' : '') + '</div></div>' +
+    '<div class="amt" style="color:var(--red)">' + rs(x.amount) + '</div><div class="btns"><button class="btn sm" data-act="editExpense" data-id="' + x.id + '">Edit</button>' + (x.sale && D.saleById[x.sale] ? '' : '<button class="btn red sm" data-act="deleteExpense" data-id="' + x.id + '">Delete</button>') + '</div></div>').join('') + '</div>';
 }
 function moveGroups(pid){
   const g = {}, out = [];
@@ -972,14 +980,15 @@ function statementHtml(c, list){
   const nl = x => String(x || '').replace(/\r/g, '').replace(/^\s*\n|\n\s*$/g, '').trim().split('\n').map(y => y.trim()).filter((y, i, a) => a.length > 1 || y), seller = nl(d.invSeller), bank = nl(d.invBank);
   const multi = a => a.map((x, i) => i ? esc(x) : '<b>' + esc(x) + '</b>').join('<br>'), det = c.d || {}, sc = sigContact(signer);
   const old = list.slice().reverse(), day = today();
-  let basic = 0, net = 0, ship = 0, due = 0, n = 0, rows = '';
+  let basic = 0, net = 0, ship = 0, shipLess = 0, due = 0, n = 0, rows = '';
   old.forEach(s => {
     s.lines.filter(l => l.book !== 'DONATION').forEach(l => { basic += l.qty * l.price; net += l.amount;
       rows += '<tr><td class="c">' + (++n) + '</td><td class="c">' + dotDate(s.when) + '</td><td class="c">' + esc(s.inv || '—') + '</td><td>' + esc(invTitle(l.book)) + '</td><td class="c">' + l.qty + '</td><td class="r">' + money(l.price) + '</td><td class="r">' + (s.disc ? s.disc + ' %' : '') + '</td><td class="r">' + money(l.amount) + '</td></tr>'; });
-    if (s.ship) { ship += s.ship; rows += '<tr><td></td><td class="c">' + dotDate(s.when) + '</td><td class="c">' + esc(s.inv || '—') + '</td><td>Courier charges</td><td></td><td></td><td></td><td class="r">' + money(s.ship) + '</td></tr>'; }
+    if (s.ship) { if (s.ship > 0) ship += s.ship; else shipLess -= s.ship;
+      rows += '<tr><td></td><td class="c">' + dotDate(s.when) + '</td><td class="c">' + esc(s.inv || '—') + '</td><td>' + (esc(String(s.shipDesc || '').trim()) || (s.ship > 0 ? 'Courier charges' : 'Expenses')) + (s.ship < 0 ? ' (paid by the buyer on our behalf)' : '') + '</td><td></td><td></td><td></td><td class="r">' + (s.ship < 0 ? '−' : '') + money(Math.abs(s.ship)) + '</td></tr>'; }
     if (s.status === 'pending') due += s.total;
   });
-  const grand = net + ship, row = (a, b, cc) => '<tr><td>' + a + '</td><td class="r">' + (b || '') + '</td><td class="r">' + cc + '</td></tr>';
+  const grand = net + ship - shipLess, row = (a, b, cc) => '<tr><td>' + a + '</td><td class="r">' + (b || '') + '</td><td class="r">' + cc + '</td></tr>';
   const period = CF.from || CF.to ? (CF.from ? dotDate(CF.from) : dotDate(old[0].when)) + ' to ' + dotDate(CF.to || day) : 'All time';
   return (PRACTICE ? '<div class="iprac">PRACTICE SPACE: NOT A REAL STATEMENT</div>' : '') +
     '<div class="ihead"><h1>STATEMENT OF ACCOUNT</h1><table class="ino"><tr><td>Period:</td><td><b>' + period + '</b></td></tr><tr><td>Date of Issue:</td><td>' + dotDate(day) + '</td></tr></table></div>' +
@@ -991,7 +1000,8 @@ function statementHtml(c, list){
       '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>' +
     '<div class="ibox itot"><table>' + row('Total Basic (INR)', '', money(basic)) +
       (basic !== net ? row('Subtract: Discounts', '−', money(basic - net)) + row('', '', '<span class="isub">' + money(net) + '</span>') : '') +
-      (ship ? row('Add: Freight / Courier Charges (INR)', '+', money(ship)) : '') +
+      (ship ? row('Add: Freight / Courier Charges and other expenses (INR)', '+', money(ship)) : '') +
+      (shipLess ? row('Subtract: Expenses paid by the buyer on our behalf (INR)', '−', money(shipLess)) : '') +
       '<tr class="g"><td><b>Grand Total (INR)</b></td><td></td><td class="r"><b>' + money(grand) + '</b></td></tr>' +
       row('Paid (INR)', '', money(grand - due)) +
       (due ? '<tr class="ipay due"><td colspan="3"><b>STILL TO BE PAID:</b> ₹' + money(due) + '</td></tr>' : '<tr class="ipay"><td colspan="3"><b>All paid</b></td></tr>') +
@@ -1295,7 +1305,7 @@ function saleModal(placeId, opts){
     (list.length ? '<div id="slLines"></div><div style="margin-top:8px"><button type="button" class="btn sm" data-more="1">＋ Add another book</button></div>' : '<div class="empty">No books in stock here.</div>') +
     '<div class="bigtotal" id="saleTotal">₹0</div>' +
     '<label class="f"><span>Payment</span>' + payChips(old && old.pay) + '</label>' +
-    '<label class="f"><span>Paid?</span>' + statusChips(old && old.status) + '</label>' +
+    '<label class="f"><span>Paid?</span>' + statusChips(old && old.status) + '</label>' + expenseFields(old, placeId) +
     (INVOICES ? '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label>' + invoiceFields(old, placeId)
       : '<div class="two">' + buyerField(old) + '<label class="f"><span>Note</span><input class="in" name="note" maxlength="200" value="' + esc(old ? old.note : '') + '"></label></div>');
   const title = old ? 'Edit Sale' : single ? 'Sell ' + esc(bookName(opts.book)) : 'Multiple Book Sale';
@@ -1306,7 +1316,8 @@ function saleModal(placeId, opts){
       if (!ls.length) throw new Error(lines.some(l => l.b) ? 'Please choose how many copies.' : 'Please choose a book.');
       const status = (form.querySelector('[name=status]:checked') || {}).value;
       const pay = (form.querySelector('[name=pay]:checked') || {}).value;
-      const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billPhone: val(form, 'billPhone'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), ship: val(form, 'ship'), invFrom: val(form, 'invFrom'), invSig: val(form, 'invSig'), invInto: form.elements.invInto && form.elements.invInto.checked && !form.elements.invInto.disabled ? val(form, 'invFrom') : '' };
+      const inv = { billAddr: val(form, 'billAddr'), billGst: val(form, 'billGst'), billContact: val(form, 'billContact'), billPhone: val(form, 'billPhone'), billEmail: val(form, 'billEmail'), disc: val(form, 'disc'), invFrom: val(form, 'invFrom'), invSig: val(form, 'invSig'), invInto: form.elements.invInto && form.elements.invInto.checked && !form.elements.invInto.disabled ? val(form, 'invFrom') : '' };
+      Object.assign(inv, expenseRead(form));
       if (mySigs().none && inv.invSig === mySigs().primary) inv.invSig = '';   // no signatures of my own yet: follow Settings
       // A sale with an invoice: was this fixing an error (same invoice) or updating the transaction (a new one, 3-A)?
       if (old && old.inv && INVOICES) { inv.invMode = await editKind(old); if (!inv.invMode) throw new Error('Not saved yet. Choose how to save it, or press Cancel.'); }
@@ -1318,12 +1329,12 @@ function saleModal(placeId, opts){
       return old ? 'Sale updated' : 'Sale recorded · ' + rs(sale ? sale.total : 0);
     } });
   const form = $('.mform', ov);
-  buyerSuggest(form); pendingSync(form);
+  buyerSuggest(form); pendingSync(form); expenseSync(form, () => sum());
   form.addEventListener('change', e => { if (e.target.name === 'status') pendingSync(form, true); if (e.target.name === 'invFrom') invIntoSync(form, placeId, old); });
   if (opts.openInvoice && $('details.invd', ov)) $('details.invd', ov).open = true;   // from the invoice's Edit
   const read = () => lines.forEach((l, i) => { if (!l.b) return; l.q = parseInt(val(form, 'q_' + i), 10) || 0; l.p = val(form, 'p_' + i); });
   const sum = () => { read(); const d = Math.min(100, Math.max(0, Number(val(form, 'disc')) || 0));
-    $('#saleTotal', ov).textContent = rs(lines.reduce((t, l) => t + (l.b ? Math.round(l.q * (Number(l.p) || 0) * (100 - d)) / 100 : 0), 0) + (Number(val(form, 'ship')) || 0)); };
+    $('#saleTotal', ov).textContent = rs(lines.reduce((t, l) => t + (l.b ? Math.round(l.q * (Number(l.p) || 0) * (100 - d)) / 100 : 0), 0) + expenseOnInvoice(form)); };
   const draw = () => { const box = $('#slLines', ov); if (box) box.innerHTML = lines.map(row).join(''); sum(); };
   if (!list.length) return;
   draw();
@@ -1345,6 +1356,49 @@ function saleModal(placeId, opts){
       setTimeout(() => { const inp = $('#slLines .qtyrow:last-child .pp-in', ov); if (inp) inp.focus(); }, 0);
     }
   });
+}
+/* "I need to add expenses" on a sale. The buyer pays it (added to the invoice, no discount on it),
+   the buyer paid it for us (taken off the invoice, and an expense), or we paid it (only an expense).
+   The expense itself is one row in Expenses, kept in step by the server. */
+const XBY = [
+  ['buyer', 'The buyer is responsible for the expense.', '(This will add the entered amount to their invoice.)'],
+  ['me', 'I am responsible for the expense. The buyer is paying on my behalf.', '(This will subtract the entered amount from their invoice, and add an expense to the expense records.)'],
+  ['mine', 'I am responsible for the expense. The buyer is not involved.', '(This will add this to the expense record, and do nothing to the buyer\u2019s invoice.)']];
+function expenseFields(old, placeId){
+  const by = old ? old.shipBy : '', x = old && old.shipX ? S.expenses.find(e => e.id === old.shipX && e.sale === old.id) : null;
+  const amt = by === 'buyer' ? old.ship : by === 'me' ? -old.ship : x ? x.amount : '';
+  const cats = D.xcats.concat(x && x.cat && !D.xcats.includes(x.cat) ? [x.cat] : []);
+  const names = S.people.map(p => p.name);
+  return '<div class="xadd"><label class="xopt"><input type="checkbox" name="xNeed"' + (by ? ' checked' : '') + '> <span><b>I need to add expenses</b></span></label>' +
+    '<div class="xch"' + (by ? '' : ' hidden') + '>' + XBY.map(c => '<label class="xopt"><input type="radio" name="shipBy" value="' + c[0] + '"' + (by === c[0] ? ' checked' : '') + '> <span>' + c[1] + ' <small>' + esc(c[2]) + '</small></span></label>').join('') +
+    '<div class="xf"' + (by ? '' : ' hidden') + '><div class="two"><label class="f"><span>Expense description</span><input class="in" name="shipDesc" maxlength="200" placeholder="Shipping charges" value="' + esc(old ? old.shipDesc : '') + '"></label>' +
+    '<label class="f"><span>Amount (₹)</span><input class="in" name="ship" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="' + (amt || '') + '"></label></div>' +
+    '<div class="xs"' + (by === 'me' || by === 'mine' ? '' : ' hidden') + '><div class="two"><label class="f"><span>Date</span><input class="in" type="date" name="xDate" value="' + (x ? x.date : old ? String(old.when).slice(0, 10) : today()) + '"></label>' +
+    '<label class="f"><span>Kind of expense</span><select class="in" name="xCat">' + cats.map(c => '<option' + (x && x.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></label></div>' +
+    '<div class="two"><label class="f"><span>Paid by</span><input class="in" name="xPaidBy" list="xPeople" maxlength="80" value="' + esc(x ? x.paidBy : '') + '"><datalist id="xPeople">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist></label>' +
+    '<label class="f"><span>Note</span><input class="in" name="xNote" maxlength="300" value="' + esc(x ? x.note : '') + '"></label></div></div></div></div></div>';
+}
+function expenseBy(form){ const c = form.elements.xNeed && form.elements.xNeed.checked && form.querySelector('[name=shipBy]:checked'); return c ? c.value : ''; }
+function expenseOnInvoice(form){ const by = expenseBy(form), a = Number(val(form, 'ship')) || 0; return by === 'buyer' ? a : by === 'me' ? -a : 0; }
+function expenseSync(form, sum){
+  const box = form.querySelector('.xadd'); if (!box) return;
+  const paid = form.elements.xPaidBy;
+  const show = () => {
+    const on = form.elements.xNeed.checked, by = (form.querySelector('[name=shipBy]:checked') || {}).value || '';
+    $('.xch', box).hidden = !on; $('.xf', box).hidden = !by; $('.xs', box).hidden = !(by === 'me' || by === 'mine');
+    // Who paid: the buyer when they paid it for us, else me (unless typed already).
+    if (!paid.value || paid.dataset.auto === paid.value) { const v = by === 'me' ? val(form, 'buyer') : by === 'mine' ? S.me.name : ''; paid.value = v; paid.dataset.auto = v; }
+    sum();
+  };
+  box.addEventListener('change', show); box.addEventListener('input', e => { if (e.target.name === 'ship') sum(); });
+}
+function expenseRead(form){
+  const by = expenseBy(form);
+  if (form.elements.xNeed && form.elements.xNeed.checked && !by) throw new Error('Please choose who is responsible for the expense.');
+  if (!by) return { shipBy: '', ship: '', shipDesc: '' };
+  if (!(Number(val(form, 'ship')) > 0)) throw new Error('Please type the expense amount.');
+  return { shipBy: by, ship: val(form, 'ship'), shipDesc: val(form, 'shipDesc'),
+    shipExp: by === 'buyer' ? null : { date: val(form, 'xDate'), cat: val(form, 'xCat'), paidBy: val(form, 'xPaidBy'), note: val(form, 'xNote') } };
 }
 function donationModal(placeId, old){
   const place = D.places[placeId], l = old ? old.lines[0] : null;
@@ -1380,15 +1434,14 @@ function invoiceFields(old, placeId){
   const from = (old && old.invFrom) || regionOfPlace(placeId), sg = mySigs(), sig = (old && old.invSig) || sg.primary;
   const sigs = sg.list.includes(sig) ? sg.list : [sig].concat(sg.list);
   const opt = (v, t, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>';
-  const v = k => esc(old && old[k] ? old[k] : ''), open = old && (old.buyer || old.status === 'pending' || old.billAddr || old.billGst || old.billContact || old.billPhone || old.billEmail || old.disc || old.ship);
+  const v = k => esc(old && old[k] ? old[k] : ''), open = old && (old.buyer || old.status === 'pending' || old.billAddr || old.billGst || old.billContact || old.billPhone || old.billEmail || old.disc);
   return '<details class="invd"' + (open ? ' open' : '') + '><summary>Invoice details <small style="font-weight:400;color:var(--muted)">(optional)</small></summary>' +
     buyerField(old) +
     '<label class="f"><span>Address</span><input class="in" name="billAddr" maxlength="200" value="' + v('billAddr') + '"></label>' +
     '<div class="two"><label class="f"><span>Phone</span><input class="in" name="billPhone" type="tel" inputmode="tel" maxlength="30" value="' + v('billPhone') + '"></label>' +
     '<label class="f"><span>Email</span><input class="in" name="billEmail" type="email" maxlength="80" value="' + v('billEmail') + '"></label></div>' +
     '<label class="f"><span>GST no.</span><input class="in" name="billGst" maxlength="20" value="' + v('billGst') + '"></label>' +
-    '<div class="two"><label class="f"><span>Discount (%)</span><input class="in" name="disc" type="number" inputmode="decimal" min="0" max="100" step="any" value="' + v('disc') + '"></label>' +
-    '<label class="f"><span>Courier charges (₹)</span><input class="in" name="ship" type="number" inputmode="decimal" min="0" step="any" value="' + v('ship') + '"></label></div>' +
+    '<label class="f"><span>Discount (%)</span><input class="in" name="disc" type="number" inputmode="decimal" min="0" max="100" step="any" value="' + v('disc') + '"></label>' +
     '<div class="two"><label class="f"><span>Invoice details from</span><select class="in" name="invFrom">' + opt('all', 'All regions (default)', from === 'all') +
       regionsSorted().filter(g => !g.closed || g.id === from).map(g => opt(g.id, g.name, g.id === from)).join('') + invNamedOpts((v, t) => opt(v, t, v === from)) + (/^C/.test(from) && !myInv().c[from] ? opt(from, 'Custom settings of whoever made it', true) : '') + '</select></label>' +
     '<label class="f"><span>Signed by</span><select class="in" name="invSig">' + sigs.map(x => opt(x, x, x === sig)).join('') + '</select></label></div>' +
@@ -1522,7 +1575,7 @@ function invHistOf(sale){ try { const a = JSON.parse(sale.invHist || '[]'); retu
 function invVersion(sale, i){
   const h = invHistOf(sale), v = h[i];
   return { id: sale.id, vk: sale.vk, place: sale.place, inv: v.inv, when: v.when, buyer: v.buyer, billAddr: v.billAddr, billGst: v.billGst, billContact: v.billContact, billPhone: v.billPhone, billEmail: v.billEmail,
-    disc: Number(v.disc) || 0, ship: Number(v.ship) || 0, pay: v.pay, status: v.status, paidOn: v.paidOn, invFrom: v.invFrom, invSig: v.invSig, invSnap: v.snap || '', invHist: JSON.stringify(h.slice(0, i)), ver: i,
+    disc: Number(v.disc) || 0, ship: Number(v.ship) || 0, pay: v.pay, status: v.status, paidOn: v.paidOn, invFrom: v.invFrom, invSig: v.invSig, invSnap: v.snap || '', invHist: JSON.stringify(h.slice(0, i)), ver: i, shipDesc: v.shipDesc || '',
     lines: v.lines.map(([book, title, qty, price, amount]) => ({ book, title, qty: Number(qty) || 0, price: Number(price) || 0, amount: Number(amount) || 0 })) };
 }
 // What changed between two versions, in words.
@@ -1536,8 +1589,14 @@ function invChanges(a, b){
     if (p.qty && q.qty && p.price !== q.price) out.push('Price of ' + t + ': \u20b9' + money(p.price) + ' \u2192 \u20b9' + money(q.price));
   });
   if ((a.disc || 0) !== (b.disc || 0)) out.push('Discount: ' + (a.disc || 0) + '% \u2192 ' + (b.disc || 0) + '%');
-  if ((a.ship || 0) !== (b.ship || 0)) out.push('Courier: \u20b9' + money(a.ship) + ' \u2192 \u20b9' + money(b.ship));
+  if ((a.ship || 0) !== (b.ship || 0)) out.push('Expense on the invoice: \u20b9' + money(a.ship) + ' \u2192 \u20b9' + money(b.ship));
   return out.length ? out : ['Details changed (no change to books or amounts)'];
+}
+// The invoice's line for "I need to add expenses": added (the buyer pays it) or taken off (the buyer paid it for us).
+function shipRow(sale, row){
+  const d = String(sale.shipDesc || '').trim();
+  return sale.ship < 0 ? row('Subtract: ' + esc(d || 'Expenses') + ', paid by the buyer on our behalf (INR)', '−', money(-sale.ship))
+    : row('Add: ' + (d ? esc(d) : 'Freight / Courier Charges') + ' (INR)', '+', money(sale.ship));
 }
 const invTotal = v => v.lines.filter(l => l.book !== 'DONATION').reduce((t, l) => t + l.amount, 0) + (Number(v.ship) || 0);
 const invDateOf = v => { const o = invSnapOf(v); return o && o.d ? o.d : v.when; };
@@ -1555,7 +1614,7 @@ function invoiceHtml(sale){
   const hist = invHistOf(sale), vers = hist.map((v, i) => invVersion(sale, i)).concat([sale]);
   const histBox = !hist.length ? '' : '<div class="ibox ihist"><div class="ih">Original transaction and updates</div><div class="ib">' +
     '<b>Original: Invoice ' + esc(vers[0].inv) + '</b> (' + dotDate(invDateOf(vers[0])) + '): ' + vers[0].lines.filter(l => l.book !== 'DONATION').map(l => l.qty + ' \u00d7 ' + esc(D.books[l.book] ? invTitle(l.book) : l.title || l.book) + ' @ \u20b9' + money(l.price)).join(', ') +
-      (vers[0].disc ? ', ' + vers[0].disc + '% off' : '') + (vers[0].ship ? ', courier \u20b9' + money(vers[0].ship) : '') + '. Total \u20b9' + money(invTotal(vers[0])) + '.' +
+      (vers[0].disc ? ', ' + vers[0].disc + '% off' : '') + (vers[0].ship ? ', expense \u20b9' + money(vers[0].ship) : '') + '. Total \u20b9' + money(invTotal(vers[0])) + '.' +
     vers.slice(1).map((v, i) => '<br><b>Update: Invoice ' + esc(v.inv) + '</b> (' + dotDate(v === sale ? today : invDateOf(v)) + '): ' + invChanges(vers[i], v).join('; ') + '. New total \u20b9' + money(invTotal(v)) + '.').join('') + '</div></div>';
   const row = (a, b, c) => '<tr><td>' + a + '</td><td class="r">' + (b || '') + '</td><td class="r">' + c + '</td></tr>';
   return (PRACTICE ? '<div class="iprac">PRACTICE SPACE: NOT A REAL INVOICE</div>' : '') +
@@ -1571,7 +1630,7 @@ function invoiceHtml(sale){
       '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>' +
     '<div class="ibox itot"><table>' + row('Total Basic (INR)', '', money(basic)) +
       (sale.disc || basic !== net ? row('Subtract: Discount', (sale.disc ? sale.disc + ' %' : '') + ' &nbsp; −', money(basic - net)) + row('', '', '<span class="isub">' + money(net) + '</span>') : '') +
-      row('Add: Freight / Courier Charges (INR)', '+', money(sale.ship)) +
+      shipRow(sale, row) +
       '<tr class="g"><td><b>Grand Total (INR)</b></td><td></td><td class="r"><b>' + money(grand) + '</b></td></tr>' +
       // Payment: paid (how, when) or still to be paid
       (sale.status === 'pending'
@@ -1704,6 +1763,9 @@ function booksPasteModal(){
 }
 function expenseModal(placeId, id){
   const x = id ? S.expenses.find(e => e.id === id) : null;
+  if (x && x.sale && D.saleById[x.sale]) { const sl = D.saleById[x.sale];
+    return modal('Expense from a sale', '<p style="margin:0">This expense was added on a sale' + (sl.inv ? ' (invoice ' + esc(sl.inv) + ')' : '') + ' at ' + esc(placeName(sl.place)) + '. Change it from that sale.</p>',
+      { ok: 'Edit the sale', onOk: async () => { setTimeout(() => saleModal(sl.place, { sale: sl }), 0); return ''; } }); }
   const sel = x ? x.place : placeId || '';
   const cats = D.xcats.concat(x && x.cat && !D.xcats.includes(x.cat) ? [x.cat] : []);
   const names = S.people.map(p => p.name);

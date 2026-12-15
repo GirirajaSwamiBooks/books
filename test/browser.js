@@ -134,7 +134,13 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     ok('Still to be paid opens Invoice details, Buyer\u2019s name first and needed', await pg.evaluate(() => { const d = document.querySelector('.modal details.invd'); return d.open && d.querySelector('input').name === 'buyer' && /buyer\u2019s name needed/.test(d.querySelector('summary').textContent); }));
     await pg.fill('.modal [name=buyer]', 'Ramesh');
     await pg.fill('.modal [name=billAddr]', 'ISKCON Gifts, Kondhwa Budruk, Pune 411048'); await pg.fill('.modal [name=billGst]', '27AAATI0017P5ZJ');
-    ok('no separate Contact person box (the buyer is the contact)', await pg.evaluate(() => !document.querySelector('.modal [name=billContact]'))); await pg.fill('.modal [name=billPhone]', '09689880781'); await pg.fill('.modal [name=disc]', '25'); await pg.fill('.modal [name=ship]', '40');
+    ok('no separate Contact person box (the buyer is the contact)', await pg.evaluate(() => !document.querySelector('.modal [name=billContact]'))); await pg.fill('.modal [name=billPhone]', '09689880781'); await pg.fill('.modal [name=disc]', '25');
+    ok('"I need to add expenses" starts unticked, its choices hidden', await pg.evaluate(() => !document.querySelector('.modal [name=xNeed]').checked && document.querySelector('.modal .xch').hidden));
+    await pg.check('.modal [name=xNeed]'); await wait(50);
+    ok('ticking it shows the three choices', await pg.evaluate(() => document.querySelectorAll('.modal [name=shipBy]').length === 3 && !document.querySelector('.modal .xch').hidden && document.querySelector('.modal .xf').hidden));
+    await pg.check('.modal [name=shipBy][value=buyer]'); await wait(50);
+    ok('the buyer pays: description and amount only', await pg.evaluate(() => !document.querySelector('.modal .xf').hidden && document.querySelector('.modal .xs').hidden && document.querySelector('.modal [name=shipDesc]').placeholder === 'Shipping charges'));
+    await pg.fill('.modal [name=ship]', '40');
     ok('the sale total takes off the discount and adds the courier', await pg.evaluate(() => { const want = Math.round((D.books.B2.price * 1 + D.books.B3.price * 3) * 75) / 100 + 40; return document.querySelector('#saleTotal').textContent.replace(/[^\d.]/g, '') == want; }));
     ok('the sale picks its region\u2019s invoice details and my signature', await pg.evaluate(() => document.querySelector('.modal [name=invFrom]').value === 'R1' && document.querySelector('.modal [name=invSig]').value === mySigs().primary && document.querySelector('.modal [name=invFrom] option[value=all]').textContent === 'All regions (default)'));
     ok('390px: sale window with invoice details fits', await fits(pg));
@@ -477,6 +483,23 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       ok('…and downloads under its own number', dl3.suggestedFilename() === was + '.pdf');
       await pg.click('.modal .cancel'); await wait(200);
     }
+    // "I need to add expenses": the buyer paid it for us (taken off the invoice, and an expense)
+    await pg.evaluate(() => { location.hash = '#/event/E1'; const b = Object.keys(D.stock.E1 || {}).find(k => D.stock.E1[k] > 0); saleModal('E1', { book: b }); }); await wait(300);
+    await pg.fill('.modal [name=buyer]', 'Madhava').catch(async () => { await pg.click('.modal details.invd summary'); await pg.fill('.modal [name=buyer]', 'Madhava'); });
+    const tot0 = await pg.evaluate(() => Number(document.querySelector('#saleTotal').textContent.replace(/[^\d.]/g, '')));
+    await pg.check('.modal [name=xNeed]'); await pg.check('.modal [name=shipBy][value=me]'); await wait(50);
+    ok('the buyer paid it for us: the expense form, paid by the buyer', await pg.evaluate(() => !document.querySelector('.modal .xs').hidden && document.querySelector('.modal [name=xPaidBy]').value === 'Madhava' && !!document.querySelector('.modal [name=xDate]').value));
+    await pg.fill('.modal [name=shipDesc]', 'Shipping charges'); await pg.fill('.modal [name=ship]', '50'); await wait(50);
+    ok('…and the total comes down by it', await pg.evaluate(t => Number(document.querySelector('#saleTotal').textContent.replace(/[^\d.]/g, '')) === t - 50, tot0));
+    ok('1280px: the expense choices fit', await fits(pg));
+    await (await pg.$('.modal .xadd')).screenshot({ path: path.join(OUT, 'sale-expense-choices.png') });
+    await pg.click('.modal .ok'); await wait(900);
+    ok('…saved: the sale and one expense from it', await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'); const x = s && S.expenses.find(e => e.sale === s.id); return s && s.ship === -50 && x && x.amount === 50 && x.desc === 'Shipping charges' && x.paidBy === 'Madhava'; }));
+    ok('…its invoice subtracts it', await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'); const d = document.createElement('div'); d.innerHTML = invoiceHtml(s); return /Subtract: Shipping charges, paid by the buyer on our behalf/.test(d.textContent); }));
+    await pg.evaluate(() => { Object.assign(XF, { place: '*', cat: '', from: '', to: '', q: '' }); location.hash = '#/expenses'; }); await wait(300);
+    ok('Expenses: it shows "From a sale", with no Delete', await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'), x = S.expenses.find(e => e.sale === s.id), r = document.querySelector('.row:has([data-id="' + x.id + '"])'); return /From a sale/.test(r.textContent) && !r.querySelector('[data-act=deleteExpense]'); }));
+    await pg.evaluate(() => { const s = D.sales.find(x => x.shipBy === 'me'); return call('deleteSale', { id: s.id }); }); await wait(300);
+    ok('deleting that sale takes its expense away', await pg.evaluate(() => !S.expenses.some(e => e.sale && !D.saleById[e.sale])));
     // ---- the practice space ----
     ok('the menu has Advanced › Practice Space, opening in a new tab', await pg.evaluate(() => { const a = document.querySelector('#practiceLink'), h = a.previousElementSibling;
       return h.textContent === 'Advanced' && a.offsetParent && /\/practice\/(#|$)/.test(a.getAttribute('href')) && a.target === '_blank'; }));

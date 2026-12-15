@@ -35,9 +35,14 @@ export var TABS = {
                   // What the invoice prints, fixed when first made (JSON: seller, bank, signature, day signed).
                   ['invSnap','Invoice as made'],
                   // Earlier versions of this invoice, frozen (JSON list): a transaction update makes 3-A, 3-B…
-                  ['invHist','Earlier invoice versions']],
+                  ['invHist','Earlier invoice versions'],
+                  // "I need to add expenses" (first row): ship is what it does to the invoice (+ the buyer pays it,
+                  // - the buyer paid it for us, 0 we paid it); shipBy buyer | me (buyer paid for us) | mine;
+                  // shipX the linked expense (kept even when the expense is taken off, so it can come back).
+                  ['shipDesc','Expense description'],['shipBy','Expense paid by'],['shipX','Expense ID']],
   'Expenses':    [['id','Expense ID'],['date','Date'],['place','Place ID'],['placeName','Place'],['cat','Category'],['desc','Description'],
-                  ['amount','Amount (₹)'],['paidBy','Paid by'],['note','Note'],['by','Recorded by'],['when','Recorded'],['deleted','Deleted']],
+                  ['amount','Amount (₹)'],['paidBy','Paid by'],['note','Note'],['by','Recorded by'],['when','Recorded'],['deleted','Deleted'],
+                  ['sale','Sale ID']],   // an expense added from a sale: changed only from that sale
   'Activity Log':[['id','Entry ID'],['when','When'],['by','By'],['what','What happened'],['key','Record'],['undo','How to undo'],
                   ['undone','Undone'],['undoneBy','Undone by'],['undoneAt','Undone at']],
   'Settings':    [['key','Setting'],['value','Value']]
@@ -447,9 +452,15 @@ var ACTIONS = {
     var pay = clip_(r.pay, 40);
     if (!pay) throw new Error('Please choose how it was paid.');
     var status = r.status === 'pending' ? 'pending' : 'paid';
-    var disc = num_(r.disc), ship = num_(r.ship);
+    var disc = num_(r.disc), xAmt = num_(r.ship);
     if (disc < 0 || disc > 100) throw new Error('The discount must be between 0 and 100%.');
-    if (ship < 0) throw new Error('The courier charge can\u2019t be below zero.');
+    if (xAmt < 0) throw new Error('The expense amount can\u2019t be below zero.');
+    // "I need to add expenses": who is responsible (an older page sends only a courier amount: the buyer's).
+    var shipBy = ['buyer', 'me', 'mine'].indexOf(r.shipBy) >= 0 ? r.shipBy : !('shipBy' in r) && xAmt > 0 ? 'buyer' : '';
+    var shipDesc = shipBy ? clip_(r.shipDesc, 200) : '';
+    if (shipBy && !(xAmt > 0)) throw new Error('Please type the expense amount.');
+    if (shipBy && shipBy !== 'buyer' && !shipDesc) throw new Error('Please say what the expense was for.');
+    var ship = shipBy === 'buyer' ? xAmt : shipBy === 'me' ? -xAmt : 0;
     if (status === 'pending' && !clip_(r.buyer, 80)) throw new Error('For a payment still to come, please write who owes it.');
     var have = stockAt_(place.id, r.id || null);
     var need = {};
@@ -483,7 +494,14 @@ var ACTIONS = {
       inv = nextInvoice_(into);
     }
     var bill = { billAddr: clip_(r.billAddr, 200), billGst: clip_(r.billGst, 20), billContact: clip_(r.billContact, 80), billPhone: clip_(r.billPhone, 30), billEmail: clip_(r.billEmail, 80),
-      disc: disc || '', ship: ship || '', invFrom: clip_(r.invFrom, 20), invSig: clip_(r.invSig, 80), invSnap: update ? snap_(r.invSnap) || (old[0].invSnap || '') : snap_(r.invSnap, old) };
+      disc: disc || '', ship: ship || '', invFrom: clip_(r.invFrom, 20), invSig: clip_(r.invSig, 80), invSnap: update ? snap_(r.invSnap) || (old[0].invSnap || '') : snap_(r.invSnap, old),
+      shipDesc: shipDesc, shipBy: shipBy, shipX: old.length ? old[0].shipX || '' : '' };
+    // The seller's expense: one row in Expenses, kept in step with the sale (written only when it changes).
+    var px = r.shipExp || {};
+    var fx = Object.assign({ id: id, place: place.id }, bill);
+    saleExp_(fx, shipBy === 'me' || shipBy === 'mine' ? { amount: xAmt, date: cleanDate_(px.date) || when.slice(0, 10), cat: clip_(px.cat, 40) || 'Other',
+      paidBy: clip_(px.paidBy, 80), note: clip_(px.note, 300) } : null, r.me.name);
+    bill.shipX = fx.shipX || '';
     // An edit rewrites the sale's rows in place (bottom up so row numbers stay right).
     old.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
     var total = ship;
@@ -541,6 +559,7 @@ var ACTIONS = {
   /* --- expenses --- */
   saveExpense: function (r) {
     var x = r.expense || {}, places = placeMap_();
+    fromSale_(x.id ? one_('Expenses', x.id) : null);
     var amount = num_(x.amount);
     if (!(amount > 0)) throw new Error('Please type the amount.');
     var desc = clip_(x.desc, 200);
@@ -573,7 +592,7 @@ var BOOK_FIELDS = ['title', 'lang', 'price', 'active'];
 var PLACE_FIELDS = { Regions: ['name', 'closed'], Events: ['name', 'region', 'start', 'end', 'closed'] };
 var EXP_FIELDS = ['date', 'place', 'placeName', 'cat', 'desc', 'amount', 'paidBy', 'note'];
 var PAID_FIELDS = ['status', 'pay', 'paidOn'];
-var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship', 'invFrom', 'invSig', 'invSnap', 'invHist'];
+var INV_FIELDS = ['inv', 'invReg', 'invN', 'vk', 'billAddr', 'billGst', 'billContact', 'billPhone', 'billEmail', 'disc', 'ship', 'invFrom', 'invSig', 'invSnap', 'invHist', 'shipDesc', 'shipBy', 'shipX'];
 var SALE_FIELDS = ['id', 'when', 'place', 'placeName', 'book', 'title', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS);
 var SETTING_NAMES = { appName: 'app name', subtitle: 'line under the name', payTypes: 'payment types', expenseCats: 'kinds of expense', invSeller: 'invoice seller details', invBank: 'invoice bank details', invSigner: 'invoice signature' };
 
@@ -649,6 +668,7 @@ var UNDO_ = {
     if (!lines.length) throw new Error('That sale is gone.');
     saleFits_(lines, u.id);
     lines.forEach(function (s) { s.deleted = ''; put_('Sales', s); });
+    saleExp_(lines[0], null, by);
     logIt_(by, 'Brought back a sale at ' + lines[0].placeName + ': ' + saleWords_(lines), u.id, { t: 'sale-add', id: u.id });
   } },
   'sale-edit': { kind: 'edit', run: function (u, by, e) {
@@ -658,8 +678,10 @@ var UNDO_ = {
     var back = cur.map(saleSnap_);
     // A sale numbered by this edit keeps its invoice number (numbers are never reused).
     var keep = u.before[0] && !u.before[0].inv && cur[0].inv ? pick_(cur[0], ['inv', 'invReg', 'invN', 'vk']) : {};
+    if (u.before[0] && !u.before[0].shipX && cur[0].shipX) keep.shipX = cur[0].shipX;   // so an expense this edit added is taken off again
     cur.slice().reverse().forEach(function (s) { del_('Sales', s._row); });
     u.before.forEach(function (s, i) { add_('Sales', Object.assign({}, s, { deleted: '' }, i ? {} : keep)); });
+    if (u.before[0]) saleExp_(Object.assign({}, u.before[0], keep), null, by);
     logIt_(by, revertWords_(e, u), u.id, { t: 'sale-edit', id: u.id, before: back, of: e.id });
   } },
   'paid': { kind: 'edit', run: function (u, by, e) {
@@ -835,12 +857,33 @@ function deleteSale_(id, by) {
   var lines = saleLines_(id);
   if (!lines.length) throw new Error('That sale is already deleted.');
   lines.forEach(function (s) { s.deleted = 'yes'; put_('Sales', s); });
+  saleExp_(Object.assign({}, lines[0], { shipBy: '' }), null, by);   // its expense goes with it
   logIt_(by, 'Deleted a sale at ' + lines[0].placeName + ': ' + saleWords_(lines), id, { t: 'sale-del', id: id });
 }
 
+/* A sale's own expense ("I am responsible for the expense"): brought into line with the sale's
+   first row f (shipBy, shipDesc, shipX, ship). d: the expense form's details (amount, date…), or
+   null to keep what the row has. A new expense sets f.shipX. Nothing is written when nothing changes. */
+function saleExp_(f, d, by) {
+  var row = f.shipX ? one_('Expenses', f.shipX) : null, on = f.shipBy === 'me' || f.shipBy === 'mine';
+  if (!on || f.deleted === 'yes') { if (live_(row)) { row.deleted = 'yes'; put_('Expenses', row); } return; }
+  var place = placeRow_(f.place);
+  var rec = row || { id: nextId_('Expenses', 'X'), by: by, when: now_(), amount: 0, date: '', cat: 'Other', paidBy: '', note: '' };
+  var was = row ? JSON.stringify(pick_(row, EXP_FIELDS.concat(['deleted', 'sale']))) : '';
+  if (d) { rec.amount = d.amount; rec.date = d.date; rec.cat = d.cat; rec.paidBy = d.paidBy; rec.note = d.note; }
+  if (f.shipBy === 'me' && num_(f.ship)) rec.amount = -num_(f.ship);
+  rec.desc = f.shipDesc || rec.desc || 'Expense'; rec.place = f.place; rec.placeName = place ? place.name : ''; rec.sale = f.id; rec.deleted = '';
+  if (!row) { add_('Expenses', rec); f.shipX = rec.id; }
+  else if (JSON.stringify(pick_(rec, EXP_FIELDS.concat(['deleted', 'sale']))) !== was) put_('Expenses', rec);
+}
+// An expense that belongs to a sale is changed only from that sale.
+function fromSale_(row) {
+  if (row && row.sale && saleLines_(row.sale).length) throw new Error('This expense belongs to a sale. Change it from that sale (Edit on the sale).');
+}
 function deleteExpense_(id, by) {
   var row = one_('Expenses', id);
   if (!live_(row)) throw new Error('That expense is already deleted.');
+  fromSale_(row);
   row.deleted = 'yes'; put_('Expenses', row);
   logIt_(by, 'Deleted an expense: ' + row.desc + ', ₹' + row.amount + ' (' + row.placeName + ')', id, { t: 'exp-del', id: id });
 }
@@ -863,12 +906,13 @@ function state_(me) {
     events: strip(rows_('Events'), ['id', 'region', 'name', 'start', 'end', 'closed']),
     moves: strip(rows_('Stock Moves').filter(live), ['id', 'when', 'book', 'from', 'to', 'qty', 'kind', 'note', 'by']),
     sales: strip(rows_('Sales').filter(live), ['id', 'when', 'place', 'book', 'qty', 'price', 'amount', 'pay', 'status', 'buyer', 'note', 'by', 'paidOn'].concat(INV_FIELDS)),
-    expenses: strip(rows_('Expenses').filter(live), ['id', 'date', 'place', 'cat', 'desc', 'amount', 'paidBy', 'note', 'by', 'when'])
+    expenses: strip(rows_('Expenses').filter(live), ['id', 'date', 'place', 'cat', 'desc', 'amount', 'paidBy', 'note', 'by', 'when', 'sale'])
   };
 }
 
 /* What the Google spreadsheet shows: one tab each, first row = headings.
    To add a tab or a column to the spreadsheet, change it here only. */
+var SHIP_BY_ = { buyer: 'the buyer', me: 'the seller (the buyer paid it for us)', mine: 'the seller' };
 function sheetTables_() {
   var places = placeMap_(), books = bookMap_(), regionOf = {};
   rows_('Regions').forEach(function (x) { regionOf[x.id] = x.name; });
@@ -878,7 +922,8 @@ function sheetTables_() {
   // Totals per place
   var sum = {};
   var t = function (id) { return sum[id] = sum[id] || { sold: 0, coll: 0, pend: 0, don: 0, exp: 0 }; };
-  sales.forEach(function (x) { var o = t(x.place), m = num_(x.amount) + num_(x.ship); if (x.book !== 'DONATION') o.sold += num_(x.qty); else o.don += num_(x.amount); if (x.status === 'pending') o.pend += m; else o.coll += m; });
+  sales.forEach(function (x) { var o = t(x.place), m = num_(x.amount) + num_(x.ship); if (x.book !== 'DONATION') o.sold += num_(x.qty); else o.don += num_(x.amount); if (x.status === 'pending') o.pend += m; else o.coll += m;
+    if (num_(x.ship) < 0) o.coll -= num_(x.ship); });   // an expense the buyer paid for us: received in kind
   exps.forEach(function (x) { t(x.place || '').exp += num_(x.amount); });
   // Stock on hand: one row per book, one column per place
   var plist = [];
@@ -911,8 +956,8 @@ function sheetTables_() {
   });
   return [
     { name: 'Summary', rows: summary },
-    { name: 'Sales', rows: [['Sale ID', 'When', 'Region', 'Place', 'Book', 'Language', 'Copies', 'Price (₹)', 'Amount (₹)', 'Payment', 'Status', 'Buyer', 'Note', 'By', 'Paid on', 'Invoice', 'Discount %', 'Courier (₹)']]
-      .concat(sales.map(function (x) { return [x.id, x.when, regionOf[x.place] || '', x.placeName, x.title, (books[x.book] || {}).lang || '', x.qty, x.price, x.amount, x.pay, x.status === 'pending' ? 'still to be paid' : 'paid', x.buyer, x.note, x.by, x.paidOn, x.inv, x.disc, x.ship]; })) },
+    { name: 'Sales', rows: [['Sale ID', 'When', 'Region', 'Place', 'Book', 'Language', 'Copies', 'Price (₹)', 'Amount (₹)', 'Payment', 'Status', 'Buyer', 'Note', 'By', 'Paid on', 'Invoice', 'Discount %', 'Expense on the invoice (₹)', 'Expense', 'Expense paid by']]
+      .concat(sales.map(function (x) { return [x.id, x.when, regionOf[x.place] || '', x.placeName, x.title, (books[x.book] || {}).lang || '', x.qty, x.price, x.amount, x.pay, x.status === 'pending' ? 'still to be paid' : 'paid', x.buyer, x.note, x.by, x.paidOn, x.inv, x.disc, x.ship, x.shipDesc, SHIP_BY_[x.shipBy] || '']; })) },
     { name: 'Expenses', rows: [['Date', 'Region', 'Place', 'Kind', 'Description', 'Amount (₹)', 'Paid by', 'Note', 'Recorded by', 'Recorded']]
       .concat(exps.map(function (x) { return [x.date, x.place ? regionOf[x.place] || '' : '', x.placeName, x.cat, x.desc, x.amount, x.paidBy, x.note, x.by, x.when]; })) },
     { name: 'Stock on Hand', rows: stock },
@@ -975,7 +1020,7 @@ function freezeInv_(rows) {
   var f = rows[0];
   return { inv: f.inv, at: now_(), when: f.when, snap: f.invSnap || '', buyer: f.buyer || '', billAddr: f.billAddr || '', billGst: f.billGst || '', billContact: f.billContact || '',
     billPhone: f.billPhone || '', billEmail: f.billEmail || '', disc: num_(f.disc), ship: num_(f.ship), pay: f.pay || '', status: f.status || '', paidOn: f.paidOn || '',
-    invFrom: f.invFrom || '', invSig: f.invSig || '',
+    invFrom: f.invFrom || '', invSig: f.invSig || '', shipDesc: f.shipDesc || '',
     lines: rows.map(function (x) { return [x.book, x.title, num_(x.qty), num_(x.price), num_(x.amount)]; }) };
 }
 function snapOf_(sale) { try { return JSON.parse(sale.invSnap || 'null'); } catch (x) { return null; } }

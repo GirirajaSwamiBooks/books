@@ -298,6 +298,42 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
   ok('the QR check confirms a genuine invoice', vr.ok && vr.inv === 'Vrindavan 2' && vr.total === 900 && vr.copies === 1 && vr.buyer === 'ISKCON Pune' && !vr.cancelled, JSON.stringify(vr));
   ok('the QR check refuses a wrong code', !ask({ action: 'verifyInvoice', id: v1.id, k: 'x' + k }).ok && !ask({ action: 'verifyInvoice', id: v1.id }).ok);
   const w1 = changes(); ask({ action: 'verifyInvoice', id: v1.id, k }); ok('the QR check writes nothing', changes() === w1);
+  // "I need to add expenses": the buyer pays it, the buyer paid it for us, or we paid it.
+  {
+    const S_ = () => A('state').state, first = id => S_().sales.find(s => s.id === id), xOf = id => S_().expenses.find(x => x.sale === id);
+    const RX = A('saveRegion', { name: 'Expense Test' }).id; A('moveStock', { kind: 'add', to: RX, items: [{ book: B1, qty: 5 }] });
+    const base = { place: RX, lines: [{ book: B1, qty: 1, price: 1000 }], pay: 'Cash', status: 'paid', buyer: 'Madhava' };
+    let b = A('sell', Object.assign({ shipBy: 'buyer', ship: 60, shipDesc: 'Shipping charges' }, base));
+    ok('expense (buyer): added to the invoice, no expense record', first(b.id).ship === 60 && first(b.id).shipDesc === 'Shipping charges' && !xOf(b.id) && ask({ action: 'verifyInvoice', id: b.id, k: first(b.id).vk }).total === 1060);
+    const w = changes();
+    let m = A('sell', Object.assign({ shipBy: 'me', ship: 100, shipDesc: 'Courier', shipExp: { date: '2026-12-15', cat: 'Travel', paidBy: 'Madhava', note: 'DTDC' } }, base));
+    const mw = changes() - w;
+    let x = xOf(m.id);
+    ok('expense (buyer paid it for us): taken off the invoice, one expense added', first(m.id).ship === -100 && x && x.amount === 100 && x.desc === 'Courier' && x.cat === 'Travel' && x.paidBy === 'Madhava' && x.place === RX && first(m.id).shipX === x.id
+      && ask({ action: 'verifyInvoice', id: m.id, k: first(m.id).vk }).total === 900, JSON.stringify(x));
+    ok('…writing only the sale, the expense and the usual few rows', mw <= plainW + 2, mw + ' vs ' + plainW);
+    ok('refused: changing that expense from Expenses', !A('saveExpense', { expense: { id: x.id, date: '2026-12-15', amount: 5, desc: 'x' } }).ok && !A('deleteExpense', { id: x.id }).ok);
+    const w2 = changes(); A('sell', Object.assign({ id: m.id, invMode: 'fix', shipBy: 'me', ship: 100, shipDesc: 'Courier', shipExp: { date: '2026-12-15', cat: 'Travel', paidBy: 'Madhava', note: 'DTDC' } }, base));
+    ok('saving it unchanged leaves the expense row alone', S_().expenses.filter(e => e.sale === m.id).length === 1);
+    A('sell', Object.assign({ id: m.id, invMode: 'fix', shipBy: 'mine', ship: 120, shipDesc: 'Courier', shipExp: { date: '2026-12-15', cat: 'Travel', paidBy: 'Gita', note: '' } }, base));
+    x = xOf(m.id);
+    ok('expense (we paid it): invoice untouched, the same expense now ₹120', !Number(first(m.id).ship) && x.amount === 120 && x.paidBy === 'Gita' && S_().expenses.filter(e => e.sale === m.id).length === 1);
+    A('sell', Object.assign({ id: m.id, invMode: 'fix', shipBy: '' }, base));
+    ok('untick: the expense goes', !xOf(m.id) && !Number(first(m.id).ship));
+    A('sell', Object.assign({ id: m.id, invMode: 'fix', shipBy: 'mine', ship: 80, shipDesc: 'Stall', shipExp: {} }, base));
+    ok('tick again: the same expense comes back', xOf(m.id) && xOf(m.id).id === x.id && xOf(m.id).amount === 80);
+    ok('refused: an expense with no amount or no description', !A('sell', Object.assign({ id: m.id, shipBy: 'me', ship: 0, shipDesc: 'x' }, base)).ok && !A('sell', Object.assign({ id: m.id, shipBy: 'mine', ship: 5, shipDesc: '' }, base)).ok);
+    A('deleteSale', { id: m.id });
+    ok('deleting the sale deletes its expense', !xOf(m.id));
+    const de = A('log').log.find(e => /^Deleted a sale/.test(e.what));
+    A('undoLog', { id: de.id });
+    ok('bringing the sale back brings its expense back', first(m.id) && xOf(m.id) && xOf(m.id).amount === 80);
+    A('sell', Object.assign({ id: m.id, invMode: 'fix', shipBy: '' }, base));
+    const ed = A('log').log.find(e => /^Edited a sale/.test(e.what));
+    A('undoLog', { id: ed.id });
+    ok('undoing the untick brings the expense back', xOf(m.id) && xOf(m.id).amount === 80);
+    A('deleteSale', { id: m.id }); A('deleteSale', { id: b.id });
+  }
   A('deleteSale', { id: v1.id });
   ok('a deleted sale shows as cancelled', ask({ action: 'verifyInvoice', id: v1.id, k }).cancelled);
   ok('numbers are never reused after a delete', A('sell', { place: RV, lines: [{ book: B1, qty: 1, price: 350 }], pay: 'Cash', status: 'paid' }).inv === 'Vrindavan 4');
