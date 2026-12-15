@@ -538,6 +538,21 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       await pg.evaluate(() => { const x = S.expenses.find(e => e.desc === 'Courier to Pune'); expenseModal('', x.id); }); await wait(500);
       ok('Edit shows the photo, with ✕ to take it off', await pg.evaluate(() => document.querySelectorAll('.modal .phot img').length === 1 && !!document.querySelector('.modal .ph-x')));
       await pg.click('.modal .cancel'); await wait(200);
+      // The expense summary: what the filters show, totalled, then the receipt photos
+      await pg.evaluate(() => { Object.assign(XF, { place: '*', cat: '', from: '', to: '', q: '' }); location.hash = '#/expenses'; render(); }); await wait(300);
+      await pg.click('[data-act=expSummary]'); await pg.waitForSelector('.modal .invprev .ircpt img', { timeout: 10000 }); await wait(500);
+      ok('Summary: every expense shown, the total, and the receipt photo', await pg.evaluate(() => { const t = document.querySelector('.modal .invprev').textContent; const tot = S.expenses.reduce((a, x) => a + x.amount, 0);
+        return /EXPENSE SUMMARY/.test(t) && S.expenses.every(x => t.includes(x.desc)) && t.includes(money(tot)) && /Sr\. \d+ · .*Courier to Pune/.test(t) && document.querySelector('.modal .ircpt img').naturalWidth === 1200; }));
+      await (await pg.$('.modal .invprev')).screenshot({ path: path.join(OUT, 'expense-summary.png') });
+      const [dls] = await Promise.all([pg.waitForEvent('download', { timeout: 30000 }), pg.click('.modal [data-act=expSumDownload]')]);
+      ok('…downloads as a PDF (' + dls.suggestedFilename() + ')', /^Expenses All places .*\.pdf$/.test(dls.suggestedFilename()));
+      await pg.click('.modal .cancel'); await wait(200);
+      await pg.evaluate(() => { const x = S.expenses.find(e => e.desc === 'Courier to Pune'); Object.assign(XF, { place: 'E1', from: x.date, to: x.date }); render(); }); await wait(200);
+      const want = await pg.evaluate(() => expFiltered().map(x => x.desc));
+      await pg.click('[data-act=expSummary]'); await wait(800);
+      ok('…by event and dates: only those (' + want.length + ')', await pg.evaluate(w => { const t = document.querySelector('.modal .invprev').textContent; return /Chennai Book Fair/.test(t) && S.expenses.every(x => w.includes(x.desc) === t.includes(x.desc)); }, want));
+      await pg.click('.modal .cancel'); await wait(200);
+      await pg.evaluate(() => { Object.assign(XF, { place: '*', cat: '', from: '', to: '', q: '' }); render(); });
     }
     // ---- the practice space ----
     await pg.evaluate(() => location.hash = '#/'); await wait(300);

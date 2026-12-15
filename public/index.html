@@ -308,7 +308,7 @@ textarea.in{min-height:90px;resize:vertical}
 .ekind small{display:block;font-weight:400;opacity:.8;margin-top:3px}
 .invvers{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:14px}
 #roBar{background:#fff4d6;border-bottom:1px solid var(--line);color:#6b4a00;text-align:center;padding:6px 12px;font-size:14px}
-html.ro .btn[data-act]:not([data-act=showMore]):not([data-act=logMore]):not([data-act=reloadLog]):not([data-act=invoice]):not([data-act=invDownload]):not([data-act=invVer]):not([data-act=expCsv]):not([data-act=salesCsv]):not([data-act=logTog]),
+html.ro .btn[data-act]:not([data-act=showMore]):not([data-act=logMore]):not([data-act=reloadLog]):not([data-act=invoice]):not([data-act=invDownload]):not([data-act=invVer]):not([data-act=expCsv]):not([data-act=salesCsv]):not([data-act=logTog]):not([data-act=viewPhotos]):not([data-act=expSummary]):not([data-act=expSumDownload]),
 html.ro [data-nav=people], html.ro main form button[type=submit], html.ro main form .btns, html.ro .card[data-act]{display:none!important}
 .invcmp h4{margin:8px 0 6px;font-size:15px}
 .invcmp .lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
@@ -338,6 +338,10 @@ html.ro [data-nav=people], html.ro main form button[type=submit], html.ro main f
 .inv .irow{display:flex}.inv .irow>.ibox:first-child{flex:1;border-right:0}
 .inv .isign{width:260px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:4px 6px;min-height:110px}
 .inv .sig{font:38px/1.1 "Invoice Sign",cursive;color:#1b3a8a;margin:4px 0}
+.inv .ircpt{border:1px solid #000;margin:0 0 14px;padding:6px;text-align:center;break-inside:avoid;page-break-inside:avoid}
+.inv .ircpt .cap{text-align:left;font-size:12px;margin-bottom:6px}
+.inv .ircpt img{max-width:100%;max-height:900px;object-fit:contain}
+.inv .ircpts{break-before:page;page-break-before:always}
 .inv .ifoot{text-align:center;font-size:11px;color:#444;margin:4px 0 0}
 #toast .btn{margin-left:8px;vertical-align:middle;color:var(--ink);background:#fff}
 details.invd{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel2)}
@@ -540,7 +544,7 @@ async function call(action, data, quiet){
 }
 // Read only (People › Access): sees everything, changes nothing. The server refuses changes too.
 const RO = () => !!(S && S.me && S.me.access === 'readonly');
-const RO_OK = { viewPhotos: 1, showMore: 1, logTog: 1, logMore: 1, reloadLog: 1, invoice: 1, invDownload: 1, invVer: 1, custStatement: 1, stmtDownload: 1, expCsv: 1, salesCsv: 1, expPlace: 1 };
+const RO_OK = { expSummary: 1, expSumDownload: 1, viewPhotos: 1, showMore: 1, logTog: 1, logMore: 1, reloadLog: 1, invoice: 1, invDownload: 1, invVer: 1, custStatement: 1, stmtDownload: 1, expCsv: 1, salesCsv: 1, expPlace: 1 };
 function roBar(){
   document.documentElement.classList.toggle('ro', RO());
   let bar = $('#roBar');
@@ -891,11 +895,66 @@ function pgExpenses(){
     '<input class="in xq" type="search" data-xf="q" placeholder="Search" value="' + esc(XF.q) + '"></div>';
   let h = crumbs(null) + '<div class="totals"><div class="tcard exp"><div class="k">Expenses shown</div><div class="v">' + rs(total) + '</div><div class="x">' + xs.length + (xs.length === 1 ? ' expense' : ' expenses') + '</div></div>' +
     '<div class="tcard exp"><div class="k">All expenses</div><div class="v">' + rs(S.expenses.reduce((t, x) => t + x.amount, 0)) + '</div></div></div>';
-  h += '<div class="grid">' + panel('Expenses', f + expenseRows(xs, true), { full: true, n: xs.length, tools: '<button class="btn gold sm" data-act="addExpense" data-id="">＋ Add Expense</button><button class="btn sm" data-act="expCsv">⬇ CSV</button>' });
+  h += '<div class="grid">' + panel('Expenses', f + expenseRows(xs, true), { full: true, n: xs.length, tools: '<button class="btn gold sm" data-act="addExpense" data-id="">＋ Add Expense</button><button class="btn sm" data-act="expSummary">📄 Summary</button><button class="btn sm" data-act="expCsv">⬇ CSV</button>' });
   h += panel('By Category', cats.length ? bars(byCat, cats, k => k) : '<div class="empty">Nothing to show.</div>');
   const pk = Object.keys(byPlace).sort((a, b) => byPlace[b] - byPlace[a]);
   h += panel('By Region', pk.length ? bars(byPlace, pk, k => placeName(k)) : '<div class="empty">Nothing to show.</div>');
   return h + '</div>';
+}
+
+/* ---------- Expense summary (PDF) ----------
+   The expenses the filters show (place: a region with its events, or one event; kind; dates; search),
+   listed and totalled, then each receipt photo. Made on the device; the photos are fetched once. */
+function expSumWhere(){ return XF.place === '*' ? 'All places' : XF.place === '' ? 'General (not one place)' : D.places[XF.place] ? (D.places[XF.place].type === 'event' ? placeName(D.places[XF.place].region) + ' — ' : '') + placeName(XF.place) + (D.places[XF.place].type === 'region' ? ' (with its events)' : '') : 'A removed place'; }
+async function expSummaryHtml(){
+  const xs = expFiltered().slice().reverse();
+  if (!xs.length) throw new Error('No expenses to show. Change the filters.');
+  const ids = [].concat(...xs.map(x => x.photos ? x.photos.split(',') : []));
+  const pics = {}; await Promise.all(ids.map(id => photoGet(id).then(u => pics[id] = u).catch(() => pics[id] = '')));
+  const reg = XF.place && XF.place !== '*' && D.places[XF.place] ? D.places[XF.place].region : 'all';
+  const seller = String(invDetails(reg).invSeller || '').replace(/\r/g, '').split('\n').map(y => y.trim()).filter(Boolean);
+  const total = xs.reduce((t, x) => t + x.amount, 0), byCat = {};
+  xs.forEach(x => byCat[x.cat] = (byCat[x.cat] || 0) + x.amount);
+  const period = XF.from || XF.to ? (XF.from ? dotDate(XF.from) : dotDate(xs[0].date)) + ' to ' + dotDate(XF.to || today()) : 'All dates';
+  let n = 0;
+  const rows = xs.map(x => '<tr><td class="c">' + (++n) + '</td><td class="c">' + dotDate(x.date) + '</td><td>' + esc(placeName(x.place)) + '</td><td>' + esc(x.cat) + '</td><td>' + esc(x.desc) + (x.note ? '<br><small>' + esc(x.note) + '</small>' : '') + '</td><td>' + esc(x.paidBy || '') + '</td><td class="c">' + (x.photos ? x.photos.split(',').length : '') + '</td><td class="r">' + money(x.amount) + '</td></tr>').join('');
+  n = 0;
+  const rc = xs.map(x => { ++n; return (x.photos ? x.photos.split(',') : []).map((id, i, a) => '<div class="ircpt"><div class="cap"><b>Sr. ' + n + (a.length > 1 ? ', photo ' + (i + 1) + ' of ' + a.length : '') + '</b> · ' + dotDate(x.date) + ' · ' + esc(x.desc) + ' · ₹' + money(x.amount) + '</div>' + (pics[id] ? '<img src="' + pics[id] + '">' : '<i>This photo could not be loaded.</i>') + '</div>').join(''); }).join('');
+  const row = (a, cc) => '<tr><td>' + a + '</td><td></td><td class="r">' + cc + '</td></tr>';
+  return { name: ('Expenses ' + expSumWhere().replace(/ \(with its events\)/, '') + ' ' + (XF.from || XF.to ? (XF.from || '') + ' to ' + (XF.to || today()) : today())).replace(/[\\/:*?"<>|—]+/g, '-'),
+    html: (PRACTICE ? '<div class="iprac">PRACTICE SPACE: NOT REAL RECORDS</div>' : '') +
+    '<div class="ihead"><h1>EXPENSE SUMMARY</h1><table class="ino"><tr><td>Period:</td><td><b>' + period + '</b></td></tr><tr><td>Date of Issue:</td><td>' + dotDate(today()) + '</td></tr></table></div>' +
+    (seller.length ? '<div class="ibox"><div class="ib"><b>' + esc(seller[0]) + '</b>' + seller.slice(1).map(y => '<br>' + esc(y)).join('') + '</div></div>' : '') +
+    '<div class="ibox"><div class="ib">Where: <b>' + esc(expSumWhere()) + '</b>' + (XF.cat ? ' · Kind: <b>' + esc(XF.cat) + '</b>' : '') + (XF.q ? ' · Search: <b>' + esc(XF.q) + '</b>' : '') + ' · ' + xs.length + (xs.length === 1 ? ' expense' : ' expenses') + '</div></div>' +
+    '<table class="igoods istmt"><thead><tr><th>Sr.<br>No.</th><th>Date</th><th>Place</th><th>Kind</th><th>Description</th><th>Paid by</th><th>Photos</th><th>Amount<br>(INR)</th></tr></thead><tbody>' + rows +
+      '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>' +
+    '<div class="ibox itot"><table>' + Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]).map(k => row(esc(k), money(byCat[k]))).join('') +
+      '<tr class="g"><td><b>Total Expenses (INR)</b></td><td></td><td class="r"><b>' + money(total) + '</b></td></tr></table></div>' +
+    '<p class="ifoot">This is a computer-generated summary of the expenses listed above.' + (ids.length ? ' The receipt photos follow.' : '') + '</p>' +
+    (rc ? '<div class="ircpts">' + rc + '</div>' : '') };
+}
+async function expSummaryView(){
+  toast('Making the summary…');
+  const d = await expSummaryHtml();
+  const ov = modal('Expense summary', '<div class="btns invbtns"><button type="button" class="btn gold" data-act="expSumDownload">⬇ Download</button></div>' +
+    '<div class="invprev"><div class="inv">' + d.html + '</div></div>', { wide: true, ok: false });
+  $('.cancel', ov).textContent = 'Close';
+  const fit = () => { const box = $('.invprev', ov), inv = $('.inv', box); if (!box.isConnected) return removeEventListener('resize', fit);
+    const k = Math.min(1, box.clientWidth / 794); inv.style.transform = 'scale(' + k + ')'; box.style.height = Math.ceil(inv.offsetHeight * k) + 'px'; };
+  fit(); addEventListener('resize', fit); $$('img', ov).forEach(i => i.addEventListener('load', fit));
+}
+async function expSummaryPdf(){
+  toast('Making the summary…');
+  const [d] = await Promise.all([expSummaryHtml(), loadScript('vendor/html2pdf.bundle.min.js')]);
+  const wrap = document.createElement('div'); wrap.className = 'invwrap';
+  wrap.innerHTML = '<div class="inv">' + d.html + '</div>';
+  document.body.appendChild(wrap);
+  try {
+    await Promise.all($$('img', wrap).map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+    await html2pdf().set({ margin: 0, filename: d.name + '.pdf', image: { type: 'jpeg', quality: 0.92 }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.ibox', '.ircpt'] },
+      html2canvas: { scale: 2, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } }).from($('.inv', wrap)).save();
+    toast('Summary downloaded');
+  } finally { wrap.remove(); }
 }
 
 /* ---------- Customer Records ----------
@@ -1975,6 +2034,8 @@ document.addEventListener('click', async e => {
         }
         if (!await sure('Delete this expense?', esc(x.desc) + ' · ' + rs(x.amount), 'Delete')) return; await call('deleteExpense', { id }); return toast('Expense deleted'); }
       case 'expPlace': XF.place = id; location.hash = '#/expenses'; return;
+      case 'expSummary': return await expSummaryView();
+      case 'expSumDownload': return await expSummaryPdf();
       case 'expCsv': return csv('expenses-' + today(), ['Date', 'Place', 'Region', 'Kind', 'Description', 'Amount (INR)', 'Paid by', 'Note', 'Recorded by'],
         expFiltered().map(x => [x.date, placeName(x.place), x.place && D.places[x.place] ? placeName(D.places[x.place].region) : '', x.cat, x.desc, x.amount, x.paidBy, x.note, x.by]));
       case 'salesCsv': {
