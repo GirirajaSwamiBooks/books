@@ -616,7 +616,7 @@ function scopeIds(place){ if (!place) return null; return place.type === 'region
 const inScope = (ids, p) => !ids || ids.includes(p);
 const booksSorted = list => list.slice().sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }) || String(a.lang).localeCompare(String(b.lang)));
 function totals(ids){
-  const t = { passPaid: 0, passPend: 0, books: 0, collected: 0, pending: 0, byPay: {}, pendByPay: {}, donations: 0, expenses: 0, byCat: {} };
+  const t = { forUs: 0, passPaid: 0, passPend: 0, books: 0, collected: 0, pending: 0, byPay: {}, pendByPay: {}, donations: 0, expenses: 0, byCat: {} };
   S.sales.forEach(s => {
     if (!inScope(ids, s.place)) return;
     if (s.book !== 'DONATION') t.books += s.qty;
@@ -628,9 +628,11 @@ function totals(ids){
     if (s.status === 'pending') { t.pending += m; t.pendByPay[s.pay] = (t.pendByPay[s.pay] || 0) + m; }
     else { t.collected += m; t.byPay[s.pay] = (t.byPay[s.pay] || 0) + m; }
     // An expense the buyer paid for us comes off what they owe and shows only as an expense (Gita, 15 Dec).
+    // It is then in both (less collected, and an expense), so Net adds it back once: subtracted only once.
+    if (s.ship < 0) t.forUs -= s.ship;
   });
   S.expenses.forEach(x => { if (ids ? ids.includes(x.place) : true) { t.expenses += x.amount; t.byCat[x.cat] = (t.byCat[x.cat] || 0) + x.amount; } });
-  t.net = t.collected - t.expenses;
+  t.net = t.collected - t.expenses + t.forUs;
   return t;
 }
 function soldAt(ids){ const m = {}; S.sales.forEach(s => { if (s.book !== 'DONATION' && inScope(ids, s.place)) m[s.book] = (m[s.book] || 0) + s.qty; }); return m; }
@@ -808,6 +810,7 @@ function payTable(t){
   h += '<tr class="sum"><td>Collections</td><td class="r">' + rs(t.collected) + '</td></tr>';
   if (t.pending) h += '<tr class="pend"><td>Still to come</td><td class="r">' + rs(t.pending) + '</td></tr>';
   h += '<tr class="exp"><td>Expenses</td><td class="r">−' + rs(t.expenses) + '</td></tr>';
+  if (t.forUs) h += '<tr class="pass"><td>Of these, buyers paid for us <small>(already off their invoices, so not taken off Net again)</small></td><td class="r">+' + rs(t.forUs) + '</td></tr>';
   h += '<tr class="net"><td>Net</td><td class="r">' + rsSigned(t.net) + '</td></tr>';
   if (t.passPaid) h += '<tr class="pass"><td>Expenses buyers paid with their purchase <small>(not counted)</small></td><td class="r">' + rs(t.passPaid) + '</td></tr>';
   if (t.passPend) h += '<tr class="pass"><td>Expenses still to collect from buyers <small>(not counted)</small></td><td class="r">' + rs(t.passPend) + '</td></tr>';
