@@ -338,9 +338,9 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
     await pg.fill('#logQ', ''); await wait(100);
     // deleting a book where it lives
     await pg.evaluate(() => location.hash = '#/books'); await wait(200);
-    ok('Books page: stock and sold for each place, adding up to the totals', await pg.evaluate(() => { const rs = [...document.querySelectorAll('.row.bk')].filter(r => r.querySelector('.bkt'));
-      const n = t => Number(t.textContent); return rs.length > 0 && rs.every(r => { const st = r.querySelectorAll('.stat b'), rg = [...r.querySelectorAll('.bkt tr.rg')];
-        return rg.reduce((a, t) => a + n(t.cells[1]), 0) === n(st[0]) && rg.reduce((a, t) => a + n(t.cells[2]), 0) === n(st[1]); }) && rs.some(r => r.querySelector('tr.ev') && Number(r.querySelector('.stat.sold b').textContent) > 0); }));
+    ok('Books page: stock and sold for each place, adding up to the totals', await pg.evaluate(() => { const rs = [...document.querySelectorAll('.row.bk')].filter(r => r.querySelector('.loc'));
+      const n = t => Number(t.textContent); return rs.length > 0 && rs.every(r => { const st = r.querySelectorAll('.stat b'), rg = [...r.querySelectorAll('.loc:not(.ev)')];
+        return rg.reduce((a, t) => a + n(t.querySelector('b')), 0) === n(st[0]) && rg.reduce((a, t) => a + Number((/· (\d+) sold/.exec(t.textContent) || [0, 0])[1]), 0) === n(st[1]); }) && rs.some(r => r.querySelector('.loc.ev') && Number(r.querySelector('.stat.sold b').textContent) > 0); }));
     ok('390px/1280px: the Books page fits', await fits(pg));
     await shot(pg, 'p-books-byregion');
     { const vs = pg.viewportSize(); await pg.setViewportSize({ width: 390, height: 844 }); await wait(150); ok('390px: the Books page fits', await fits(pg)); await pg.screenshot({ path: path.join(OUT, 'books-phone.png') }); await pg.setViewportSize(vs); await wait(150); }
@@ -542,7 +542,7 @@ const OUT = process.env.SHOTS || path.join(os.tmpdir(), 'clone-shots'); fs.mkdir
       await pg.evaluate(() => { Object.assign(XF, { place: '*', cat: '', from: '', to: '', q: '' }); location.hash = '#/expenses'; render(); }); await wait(300);
       await pg.click('[data-act=expSummary]'); await pg.waitForSelector('.modal .invprev .ircpt img', { timeout: 10000 }); await wait(500);
       ok('Summary: every expense shown, the total, and the receipt photo', await pg.evaluate(() => { const t = document.querySelector('.modal .invprev').textContent; const tot = S.expenses.reduce((a, x) => a + x.amount, 0);
-        return /EXPENSE SUMMARY/.test(t) && S.expenses.every(x => t.includes(x.desc)) && t.includes(money(tot)) && /Sr\. \d+ · .*Courier to Pune/.test(t) && document.querySelector('.modal .ircpt img').naturalWidth === 1200; }));
+        return /Expense Summary/.test(t) && S.expenses.every(x => t.includes(x.desc)) && t.includes(money(tot)) && /#\d+ · .*Courier to Pune/.test(t) && document.querySelector('.modal .ircpt img').naturalWidth === 1200; }));
       await (await pg.$('.modal .invprev')).screenshot({ path: path.join(OUT, 'expense-summary.png') });
       const [dls] = await Promise.all([pg.waitForEvent('download', { timeout: 30000 }), pg.click('.modal [data-act=expSumDownload]')]);
       ok('…downloads as a PDF (' + dls.suggestedFilename() + ')', /^Expenses All places .*\.pdf$/.test(dls.suggestedFilename()));

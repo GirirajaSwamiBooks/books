@@ -161,7 +161,15 @@ main{padding:16px 18px 60px;max-width:1500px}
 .bkt tr.ev td{color:var(--muted);font-size:12.5px}
 .bkt tr.ev td:first-child{padding-left:22px;position:relative}
 .bkt tr.ev td:first-child::before{content:'';position:absolute;left:10px;top:50%;width:7px;border-top:1px solid #d9c49c}
-.bkt-none{flex:1 1 100%;color:var(--muted);font-size:12.5px}
+.bkt-none{color:var(--muted);font-size:12.5px}
+.row.bk{padding:7px 10px}
+.row.bk .stat{padding:1px 8px;font-size:12px;white-space:nowrap}
+.row.bk .stat b{font-size:13px}
+.locs{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px}
+.loc{font-size:12px;color:#5a4d3c;background:#f6efe2;border-radius:6px;padding:1px 7px;white-space:nowrap}
+.loc b{color:#2f6b3a}
+.loc i{font-style:normal;color:#86561a}
+.loc.ev{background:transparent;border:1px dashed #e2d3b5;color:var(--muted)}
 .row .sm:not(.btn){font-size:12.5px;color:var(--muted)}
 /* Sales and expenses: amounts in one straight column on the right, buttons just before them
    (on phones, the buttons go on a line of their own underneath). */
@@ -338,8 +346,28 @@ html.ro [data-nav=people], html.ro main form button[type=submit], html.ro main f
 .inv .irow{display:flex}.inv .irow>.ibox:first-child{flex:1;border-right:0}
 .inv .isign{width:260px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:4px 6px;min-height:110px}
 .inv .sig{font:38px/1.1 "Invoice Sign",cursive;color:#1b3a8a;margin:4px 0}
-.inv .ircpt{border:1px solid #000;margin:0 0 14px;padding:6px;text-align:center;break-inside:avoid;page-break-inside:avoid}
-.inv .ircpt .cap{text-align:left;font-size:12px;margin-bottom:6px}
+.xsum{font-size:14px;line-height:1.45;color:#222}
+.xsum .xs-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;padding-bottom:14px;border-bottom:3px solid #b8892e}
+.xsum .xs-org{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8a6a2a;font-weight:700}
+.xsum h1{font:400 34px Georgia,"Times New Roman",serif;margin:4px 0 0;text-align:left;letter-spacing:0}
+.xsum .xs-total{text-align:right}
+.xsum .xs-total .k{font-size:12px;color:#666}
+.xsum .xs-total .v{font:700 26px Arial,sans-serif;color:#9a2b1f;margin:2px 0}
+.xsum .xs-facts{display:flex;flex-wrap:wrap;gap:10px 34px;padding:14px 0 18px}
+.xsum .xs-facts span{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#888;font-weight:700}
+.xsum table{width:100%;border-collapse:collapse}
+.xsum .xs-list th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#666;text-align:left;padding:8px 10px;background:#f6efe2;border-bottom:1px solid #e0d3b8}
+.xsum .xs-list td{padding:11px 10px;border-bottom:1px solid #ece4d4;vertical-align:top}
+.xsum .xs-list tr:nth-child(even) td{background:#fcfaf5}
+.xsum .n{width:34px;color:#999}.xsum .d{width:96px;white-space:nowrap}.xsum .a{text-align:right;white-space:nowrap;width:120px}
+.xsum .xs-list td.a{font-weight:700}
+.xsum .m{font-size:12.5px;color:#777;margin-top:2px}
+.xsum .xs-cats{margin:26px 0 0 auto;width:360px}
+.xsum .xs-cats h2{font:400 20px Georgia,serif;margin:0 0 6px}
+.xsum .xs-cats td{padding:6px 10px;border-bottom:1px solid #ece4d4}
+.xsum .xs-cats tr.g td{font-weight:700;border-top:2px solid #b8892e;border-bottom:0;padding-top:9px}
+.inv .ircpt{border:1px solid #ddd;border-radius:4px;margin:0 0 18px;padding:10px;text-align:center;break-inside:avoid;page-break-inside:avoid}
+.inv .ircpt .cap{text-align:left;font-size:13px;margin-bottom:8px;color:#444}
 .inv .ircpt img{max-width:100%;max-height:900px;object-fit:contain}
 .inv .ircpts{break-before:page;page-break-before:always}
 .inv .ifoot{text-align:center;font-size:11px;color:#444;margin:4px 0 0}
@@ -835,19 +863,17 @@ function pgBooks(){
   S.sales.forEach(x => { if (x.book !== 'DONATION') put(sold, x.book, x.place, x.qty); });
   const sum = (o, ids) => ids.reduce((t, id) => t + ((o || {})[id] || 0), 0);
   // Each region (its own stock and its events together), then its events, for the places this book has been.
+  // Each place this book has been: its region (with its events) as a chip, its events after it.
+  const chip = (cls, name, a, c) => '<span class="loc' + cls + '">' + name + ' <b>' + a + '</b>' + (c ? '<i> · ' + c + ' sold</i>' : '') + '</span>';
   const where = b => {
     let h = '';
     regionsSorted().forEach(r => {
       const ids = [r.id].concat(eventsOf(r.id).map(e => e.id)), a = sum(st[b], ids), c = sum(sold[b], ids);
       if (!a && !c) return;
-      h += '<tr class="rg"><td>' + esc(r.name) + '</td><td>' + a + '</td><td>' + c + '</td></tr>';
-      const evs = eventsOf(r.id).filter(e => (st[b] || {})[e.id] || (sold[b] || {})[e.id]);
-      if (evs.length) {
-        if ((st[b] || {})[r.id] || (sold[b] || {})[r.id]) h += '<tr class="ev"><td>Region stock</td><td>' + ((st[b] || {})[r.id] || 0) + '</td><td>' + ((sold[b] || {})[r.id] || 0) + '</td></tr>';
-        evs.forEach(e => { h += '<tr class="ev"><td>' + esc(e.name) + '</td><td>' + ((st[b] || {})[e.id] || 0) + '</td><td>' + ((sold[b] || {})[e.id] || 0) + '</td></tr>'; });
-      }
+      h += chip('', esc(r.name), a, c);
+      eventsOf(r.id).filter(e => (st[b] || {})[e.id] || (sold[b] || {})[e.id]).forEach(e => { h += chip(' ev', '↳ ' + esc(e.name), (st[b] || {})[e.id] || 0, (sold[b] || {})[e.id] || 0); });
     });
-    return h ? '<table class="bkt"><thead><tr><th>Where</th><th>In stock</th><th>Sold</th></tr></thead><tbody>' + h + '</tbody></table>' : '<div class="sm bkt-none">Not in stock anywhere yet.</div>';
+    return '<div class="locs">' + (h || '<span class="bkt-none">Not in stock anywhere yet.</span>') + '</div>';
   };
   const tot = (o, b) => Object.values(o[b] || {}).reduce((t, n) => t + n, 0);
   const act = booksSorted(S.books.filter(b => b.active !== 'no')), gone = booksSorted(S.books.filter(b => b.active === 'no'));
@@ -856,8 +882,8 @@ function pgBooks(){
   body += '<div class="rows">';
   act.forEach(b => {
     body += '<div class="row bk"><div class="main"><b>' + esc(b.title) + '</b>' + (b.lang ? ' <span class="tag lang">' + esc(b.lang) + '</span>' : '') +
-      '<div class="bk-stats"><span class="stat"><b>' + tot(st, b.id) + '</b> in stock</span><span class="stat sold"><b>' + tot(sold, b.id) + '</b> sold</span></div></div>' +
-      '<div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button>' + where(b.id) + '</div>';
+      ' <span class="stat"><b>' + tot(st, b.id) + '</b> in stock</span> <span class="stat sold"><b>' + tot(sold, b.id) + '</b> sold</span>' + where(b.id) + '</div>' +
+      '<div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button></div>';
   });
   body += '</div>';
   if (gone.length) body += '<div class="grp">Hidden books</div><div class="rows">' + gone.map(b => '<div class="row" style="opacity:.7"><div class="main">' + bookFull(b) + '</div><div class="amt">' + rs(b.price) + '</div><button class="btn sm" data-act="editBook" data-id="' + b.id + '">Edit</button></div>').join('') + '</div>';
@@ -917,19 +943,19 @@ async function expSummaryHtml(){
   xs.forEach(x => byCat[x.cat] = (byCat[x.cat] || 0) + x.amount);
   const period = XF.from || XF.to ? (XF.from ? dotDate(XF.from) : dotDate(xs[0].date)) + ' to ' + dotDate(XF.to || today()) : 'All dates';
   let n = 0;
-  const rows = xs.map(x => '<tr><td class="c">' + (++n) + '</td><td class="c">' + dotDate(x.date) + '</td><td>' + esc(placeName(x.place)) + '</td><td>' + esc(x.cat) + '</td><td>' + esc(x.desc) + (x.note ? '<br><small>' + esc(x.note) + '</small>' : '') + '</td><td>' + esc(x.paidBy || '') + '</td><td class="c">' + (x.photos ? x.photos.split(',').length : '') + '</td><td class="r">' + money(x.amount) + '</td></tr>').join('');
+  const rows = xs.map(x => { const np = x.photos ? x.photos.split(',').length : 0; return '<tr><td class="n">' + (++n) + '</td><td class="d">' + dotDate(x.date) + '</td><td><b>' + esc(x.desc) + '</b><div class="m">' + esc(x.cat) + ' · ' + esc(placeName(x.place)) + (x.paidBy ? ' · paid by ' + esc(x.paidBy) : '') + (np ? ' · ' + np + (np === 1 ? ' receipt' : ' receipts') : '') + '</div>' + (x.note ? '<div class="m">' + esc(x.note) + '</div>' : '') + '</td><td class="a">' + money(x.amount) + '</td></tr>'; }).join('');
   n = 0;
-  const rc = xs.map(x => { ++n; return (x.photos ? x.photos.split(',') : []).map((id, i, a) => '<div class="ircpt"><div class="cap"><b>Sr. ' + n + (a.length > 1 ? ', photo ' + (i + 1) + ' of ' + a.length : '') + '</b> · ' + dotDate(x.date) + ' · ' + esc(x.desc) + ' · ₹' + money(x.amount) + '</div>' + (pics[id] ? '<img src="' + pics[id] + '">' : '<i>This photo could not be loaded.</i>') + '</div>').join(''); }).join('');
-  const row = (a, cc) => '<tr><td>' + a + '</td><td></td><td class="r">' + cc + '</td></tr>';
+  const rc = xs.map(x => { ++n; return (x.photos ? x.photos.split(',') : []).map((id, i, a) => '<div class="ircpt"><div class="cap"><b>#' + n + (a.length > 1 ? ', receipt ' + (i + 1) + ' of ' + a.length : '') + '</b> · ' + dotDate(x.date) + ' · ' + esc(x.desc) + ' · ₹' + money(x.amount) + '</div>' + (pics[id] ? '<img src="' + pics[id] + '">' : '<i>This photo could not be loaded.</i>') + '</div>').join(''); }).join('');
+  const row = (a, cc) => '<tr><td>' + a + '</td><td class="a">' + cc + '</td></tr>';
   return { name: ('Expenses ' + expSumWhere().replace(/ \(with its events\)/, '') + ' ' + (XF.from || XF.to ? (XF.from || '') + ' to ' + (XF.to || today()) : today())).replace(/[\\/:*?"<>|—]+/g, '-'),
     html: (PRACTICE ? '<div class="iprac">PRACTICE SPACE: NOT REAL RECORDS</div>' : '') +
-    '<div class="ihead"><h1>EXPENSE SUMMARY</h1><table class="ino"><tr><td>Period:</td><td><b>' + period + '</b></td></tr><tr><td>Date of Issue:</td><td>' + dotDate(today()) + '</td></tr></table></div>' +
-    (seller.length ? '<div class="ibox"><div class="ib"><b>' + esc(seller[0]) + '</b>' + seller.slice(1).map(y => '<br>' + esc(y)).join('') + '</div></div>' : '') +
-    '<div class="ibox"><div class="ib">Where: <b>' + esc(expSumWhere()) + '</b>' + (XF.cat ? ' · Kind: <b>' + esc(XF.cat) + '</b>' : '') + (XF.q ? ' · Search: <b>' + esc(XF.q) + '</b>' : '') + ' · ' + xs.length + (xs.length === 1 ? ' expense' : ' expenses') + '</div></div>' +
-    '<table class="igoods istmt"><thead><tr><th>Sr.<br>No.</th><th>Date</th><th>Place</th><th>Kind</th><th>Description</th><th>Paid by</th><th>Photos</th><th>Amount<br>(INR)</th></tr></thead><tbody>' + rows +
-      '<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>' +
-    '<div class="ibox itot"><table>' + Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]).map(k => row(esc(k), money(byCat[k]))).join('') +
-      '<tr class="g"><td><b>Total Expenses (INR)</b></td><td></td><td class="r"><b>' + money(total) + '</b></td></tr></table></div>' +
+    '<div class="xsum">' +
+    '<div class="xs-head"><div>' + (seller.length ? '<div class="xs-org">' + esc(seller[0]) + '</div>' : '') + '<h1>Expense Summary</h1></div>' +
+      '<div class="xs-total"><div class="k">Total expenses</div><div class="v">₹' + money(total) + '</div><div class="k">' + xs.length + (xs.length === 1 ? ' expense' : ' expenses') + '</div></div></div>' +
+    '<div class="xs-facts"><div><span>Where</span>' + esc(expSumWhere()) + '</div><div><span>Period</span>' + period + '</div>' + (XF.cat ? '<div><span>Kind</span>' + esc(XF.cat) + '</div>' : '') + (XF.q ? '<div><span>Search</span>' + esc(XF.q) + '</div>' : '') + '<div><span>Issued</span>' + dotDate(today()) + '</div></div>' +
+    '<table class="xs-list"><thead><tr><th class="n">#</th><th class="d">Date</th><th>Expense</th><th class="a">Amount (₹)</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<div class="xs-cats"><h2>By kind</h2><table>' + Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]).map(k => row(esc(k), money(byCat[k]))).join('') +
+      '<tr class="g"><td>Total</td><td class="a">' + money(total) + '</td></tr></table></div></div>' +
     '<p class="ifoot">This is a computer-generated summary of the expenses listed above.' + (ids.length ? ' The receipt photos follow.' : '') + '</p>' +
     (rc ? '<div class="ircpts">' + rc + '</div>' : '') };
 }
@@ -951,7 +977,7 @@ async function expSummaryPdf(){
   document.body.appendChild(wrap);
   try {
     await Promise.all($$('img', wrap).map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
-    await html2pdf().set({ margin: 0, filename: d.name + '.pdf', image: { type: 'jpeg', quality: 0.92 }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.ibox', '.ircpt'] },
+    await html2pdf().set({ margin: 0, filename: d.name + '.pdf', image: { type: 'jpeg', quality: 0.92 }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.ircpt', '.xs-cats', '.xs-head'] },
       html2canvas: { scale: 2, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } }).from($('.inv', wrap)).save();
     toast('Summary downloaded');
   } finally { wrap.remove(); }
