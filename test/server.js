@@ -312,7 +312,7 @@ ok('an older entry the app can’t trace can be taken out', !os.can && A('remove
     ok('expense (buyer paid it for us): taken off the invoice, one expense added', first(m.id).ship === -100 && x && x.amount === 100 && x.desc === 'Courier' && x.cat === 'Travel' && x.paidBy === 'Madhava' && x.place === RX && first(m.id).shipX === x.id
       && ask({ action: 'verifyInvoice', id: m.id, k: first(m.id).vk }).total === 900, JSON.stringify(x));
     { const sx = ask({ action: 'sheetExport', code: A('sheetInfo').linkCode, since: -1, sheetUrl: 'https://docs.google.com/spreadsheets/d/abc' }); const sm = ((sx.tables || []).find(t => t.name === 'Summary') || { rows: [] }).rows.find(r => r[0] === 'Expense Test');
-      ok('sheet: two ₹1,000 sales, one where the buyer paid ₹100 for us (the other\u2019s ₹60 buyer-paid not counted): sales ₹1,900, expenses ₹100, net ₹1,900 (taken off once)', sm && sm[4] === 1900 && sm[5] === 100 && sm[6] === 1900, JSON.stringify(sm)); }
+      ok('sheet: two ₹1,000 paid sales, one where the buyer paid ₹100 for us (the other\u2019s ₹60 buyer-paid not counted): sales ₹2,000, expenses ₹100, net ₹1,900', sm && sm[4] === 2000 && sm[5] === 100 && sm[6] === 1900, JSON.stringify(sm)); }
     ok('…writing only the sale, the expense and the usual few rows', mw <= plainW + 2, mw + ' vs ' + plainW);
     ok('refused: changing that expense from Expenses', !A('saveExpense', { expense: { id: x.id, date: '2026-12-15', amount: 5, desc: 'x' } }).ok && !A('deleteExpense', { id: x.id }).ok);
     const w2 = changes(); A('sell', Object.assign({ id: m.id, invMode: 'fix', shipBy: 'me', ship: 100, shipDesc: 'Courier', shipExp: { date: '2026-12-15', cat: 'Travel', paidBy: 'Madhava', note: 'DTDC' } }, base));

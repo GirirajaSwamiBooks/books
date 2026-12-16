@@ -968,7 +968,7 @@ function sheetTables_() {
   var sum = {};
   var t = function (id) { return sum[id] = sum[id] || { sold: 0, coll: 0, pend: 0, don: 0, exp: 0, us: 0 }; };
   // An expense the buyer pays is collected for it, not earned: left out of the totals.
-  sales.forEach(function (x) { var o = t(x.place), m = num_(x.amount) + Math.min(0, num_(x.ship)); if (x.book !== 'DONATION') o.sold += num_(x.qty); else o.don += num_(x.amount); if (x.status === 'pending') o.pend += m; else o.coll += m;if (num_(x.ship) < 0) o.us -= num_(x.ship); });   // an expense the buyer paid for us: only an expense, and Net takes it off once
+  sales.forEach(function (x) { var o = t(x.place), m = num_(x.amount) + Math.min(0, num_(x.ship)); if (x.book !== 'DONATION') o.sold += num_(x.qty); else o.don += num_(x.amount); if (x.status === 'pending') o.pend += m; else o.coll += m;if (num_(x.ship) < 0 && x.status !== 'pending') o.coll -= num_(x.ship); });   // paid: the whole sale is collected (incl. the expense the buyer paid for us)
   exps.forEach(function (x) { t(x.place || '').exp += num_(x.amount); });
   // Stock on hand: one row per book, one column per place
   var plist = [];
@@ -977,7 +977,7 @@ function sheetTables_() {
   plist.forEach(function (p) { have[p.id] = stockAt_(p.id); });
   // Summary: one line per region (its own stock and all its events together), then the total
   var summary = [['Region', 'Books in stock', 'Books sold', 'Payments pending (₹)', 'Sales total (₹)', 'Expenses (₹)', 'Net sales (₹)']];
-  var line = function (name, o) { summary.push([name, o.stock, o.sold, o.pend, o.coll + o.pend, o.exp, o.coll + o.pend - o.exp + o.us]); };
+  var line = function (name, o) { summary.push([name, o.stock, o.sold, o.pend, o.coll + o.pend, o.exp, o.coll + o.pend - o.exp]); };
   var zero = function () { return { stock: 0, sold: 0, coll: 0, pend: 0, don: 0, exp: 0, us: 0 }; };
   var all = zero();
   rows_('Regions').forEach(function (rg) {
